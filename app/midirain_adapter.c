@@ -30,6 +30,10 @@ static WORD held_channel = HELD_OFF;
  * note-off is swallowed too (and a note-off whose note-on reached the Track
  * is never taken from it). */
 static uint8_t swallowed[128];
+/* Swallowed note-offs that did not fit in the queue are never lost: bit n is
+ * pending while off_request and off_done differ. The routing task only writes
+ * off_request, the control task only writes off_done. */
+static WORD off_request[4], off_done[4];
 
 static void barrier(void)
 {
@@ -91,14 +95,23 @@ static void held_refresh(void)
 void groove_midirain_poll(uint32_t now)
 {
     if (!ready) return;
-    unsigned r = held_read;
-    while (r != held_write) {
-        barrier();
+    unsigned r = held_read, w = held_write;
+    barrier();
+    uint32_t offs[4];
+    for (unsigned i = 0; i < 4; ++i) {
+        offs[i] = off_request[i] ^ off_done[i];
+        off_done[i] ^= offs[i];
+    }
+    while (r != w) {
         unsigned v = held_data[r & (HELD_QUEUE - 1U)];
         mr_note_in(&rain, v & 127U, v >> 7);
         ++r;
     }
+    barrier();
     held_read = r;
+    for (unsigned i = 0; i < 4; ++i)
+        for (unsigned b = 0; offs[i]; ++b, offs[i] >>= 1)
+            if (offs[i] & 1U) mr_note_in(&rain, i * 32U + b, 0);
     struct mr_host_time t;
     memset(&t, 0, sizeof t);
     if (mr_raining(&rain)) {
@@ -137,6 +150,13 @@ int groove_midirain_intercept(const uint8_t *m, size_t n)
         held_data[w & (HELD_QUEUE - 1U)] = (uint16_t)(note | velocity << 7);
         barrier();
         held_write = w + 1U;
+    } else if (!velocity) {
+        /* Full: a note-off must still reach the core (note-ons may drop). */
+        unsigned i = note >> 5, bit = 1U << (note & 31U);
+        if (!((off_request[i] ^ off_done[i]) & bit)) {
+            off_request[i] ^= bit;
+            barrier();
+        }
     }
     return 1;
 }
@@ -150,6 +170,26 @@ void groove_midirain_key(unsigned note, unsigned velocity)
 void groove_midirain_forget(void)
 {
     if (ready) mr_forget(&rain);
+}
+
+unsigned groove_midirain_channel(void)
+{
+    return ready ? groove_midi_input_channel(rain_track()) & 15U : 16U;
+}
+
+/* Project load resets only Normal tracks; Play tracks keep sounding. Our
+ * notes go to every track on the rain channel, so keep the voice table (and
+ * its scheduled note-offs) when a Play track listens on the channel used
+ * before the load or on the current one. */
+void groove_midirain_project_applied(unsigned before)
+{
+    if (!ready) return;
+    unsigned now = groove_midirain_channel();
+    for (unsigned t = 0; t < GROOVE_TRACKS; ++t) {
+        unsigned ch = groove_midi_input_channel(t);
+        if (groove_track_role(t) == GROOVE_TRACK_PLAY && (ch == before || ch == now)) return;
+    }
+    mr_forget(&rain);
 }
 
 struct mr_instance *groove_midirain(void) { return &rain; }

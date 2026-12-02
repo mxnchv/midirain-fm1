@@ -381,5 +381,7 @@ void groove_midirain_poll(uint32_t now);
 int  groove_midirain_intercept(const uint8_t *m, size_t n);   /* 1 = swallowed */
 void groove_midirain_key(unsigned note, unsigned velocity);   /* panel keys on the page, Held */
 void groove_midirain_forget(void);
+unsigned groove_midirain_channel(void);                      /* rain Track's input channel */
+void groove_midirain_project_applied(unsigned channel_before); /* forget unless a Play track shares it */
 struct mr_instance *groove_midirain(void);
 #endif

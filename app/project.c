@@ -44,14 +44,15 @@ extern int groove_project_apply_edit(const struct groove_project *, unsigned) __
 static int apply_edit(const struct groove_project *p, unsigned operation)
 {
     int r;
+    unsigned rain_channel = groove_midirain_channel();
     if (groove_project_apply_edit)
         r = groove_project_apply_edit(p, operation);
     else {
         groove_edit_checkpoint(operation);
         r = groove_project_apply(p);
     }
-    /* Applying a project resets its tracks' live notes without note-offs. */
-    if (!r) groove_midirain_forget();
+    /* Applying a project resets Normal tracks' live notes without note-offs. */
+    if (!r) groove_midirain_project_applied(rain_channel);
     return r;
 }
 struct groove_project *groove_project_scratch(void) { return &record.project; }
