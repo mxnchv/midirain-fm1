@@ -167,12 +167,27 @@ struct tuning_entry { uint32_t key; struct groove_tuning t[GROOVE_TRACKS]; uint3
 /* Optional tail leaves every existing tuning entry at its original offset. */
 enum { SESSION_MAGIC = 0x31534d46U };
 struct session_settings { uint32_t magic; uint8_t role[8], channel[8]; uint32_t crc; };
-struct tuning_sector { uint32_t magic, version; struct tuning_entry entry[GROOVE_PROJECT_SLOTS]; struct session_settings session; };
+/* midirain settings per slot, a second optional tail after session. V14 never
+ * reads past session, and any V14 rewrite of this sector erases the tail, so
+ * its magic then reads as erased: no midirain data. Each entry is keyed like
+ * tuning_entry (slot + project contents) and has its own CRC; the blob carries
+ * midirain-core's own version and CRC as well. */
+enum { RAIN_MAGIC = 0x52314d46U };
+struct rain_entry { uint32_t key; uint8_t blob[GROOVE_MIDIRAIN_STATE_BYTES]; uint32_t crc; };
+struct rain_tail { uint32_t magic; struct rain_entry entry[GROOVE_PROJECT_SLOTS]; };
+struct tuning_sector { uint32_t magic, version; struct tuning_entry entry[GROOVE_PROJECT_SLOTS]; struct session_settings session;
+                       struct rain_tail rain; };
+/* Bytes that V14 (and every older firmware) stores and checks. */
+enum { TUNING_V14_BYTES = offsetof(struct tuning_sector, rain) };
 struct tuning_block { uint32_t magic; struct groove_tuning t[GROOVE_TRACKS]; uint32_t crc; };
 _Static_assert(sizeof(struct groove_tuning) == 24, "tuning table layout");
 _Static_assert(sizeof(struct tuning_entry) == 200, "tuning entry layout");
 _Static_assert(sizeof(struct tuning_block) == GROOVE_TUNING_BLOCK_BYTES, "tuning block layout");
 _Static_assert(sizeof(struct tuning_sector) <= FM1_FLASH_SECTOR_BYTES, "one tuning sector");
+_Static_assert(offsetof(struct tuning_sector, session) == 3208 && TUNING_V14_BYTES == 3232,
+               "V14 tuning and session offsets never move");
+_Static_assert(sizeof(struct rain_entry) == 40 && sizeof(struct rain_tail) == 644 &&
+               sizeof(struct tuning_sector) == 3876, "midirain tail layout");
 enum { LEGACY_TUNING_JOURNAL_MAGIC = 0x4a544d46U, TUNING_JOURNAL_MAGIC = 0x4b544d46U,
        TUNING_JOURNAL_ADDRESS = STAGING_SECTOR * FM1_FLASH_SECTOR_BYTES };
 struct tuning_journal { uint32_t magic, crc, commit; };
@@ -200,8 +215,11 @@ static int tuning_location(uint32_t *address)
     int r = fm1_flash_read(TUNING_JOURNAL_ADDRESS, &header, sizeof header);
     if (r || (header.magic != TUNING_JOURNAL_MAGIC && header.magic != LEGACY_TUNING_JOURNAL_MAGIC) || header.commit) return r;
     uint32_t crc, body = TUNING_JOURNAL_ADDRESS + sizeof header;
+    /* The header CRC covers exactly what V14 covers, so a journal left by
+     * either firmware is finished by the other. The midirain tail is verified
+     * before commit and trusted only through its own entry CRCs. */
     r = flash_checksum(body, header.magic == LEGACY_TUNING_JOURNAL_MAGIC
-        ? offsetof(struct tuning_sector, session) : sizeof(struct tuning_sector), &crc);
+        ? offsetof(struct tuning_sector, session) : TUNING_V14_BYTES, &crc);
     if (!r && crc == header.crc) *address = body;
     return r;
 }
@@ -230,14 +248,14 @@ static int tuning_commit(const struct tuning_sector *data)
 {
     int r = recover_staging();
     struct tuning_journal header = {TUNING_JOURNAL_MAGIC,
-                                    ~groove_crc32(~0U, data, sizeof *data), ~0U};
+                                    ~groove_crc32(~0U, data, TUNING_V14_BYTES), ~0U};
     if (!r) r = fm1_flash_erase(TUNING_JOURNAL_ADDRESS);
     if (!r) r = fm1_flash_write(TUNING_JOURNAL_ADDRESS, &header, sizeof header);
     if (!r) r = fm1_flash_write(TUNING_JOURNAL_ADDRESS + sizeof header, data, sizeof *data);
     if (!r) {
         uint32_t crc;
         r = flash_checksum(TUNING_JOURNAL_ADDRESS + sizeof header, sizeof *data, &crc);
-        if (!r && crc != header.crc) r = FM1_FLASH_IO;
+        if (!r && crc != ~groove_crc32(~0U, data, sizeof *data)) r = FM1_FLASH_IO;
     }
     if (!r) {
         uint32_t commit = 0;
@@ -364,27 +382,37 @@ static int tuning_upgrade(void)
     free(s);
     return r;
 }
-/* Report errors so a failed tuning write cannot mark the project clean. */
+static uint32_t rain_entry_crc(const struct rain_entry *e)
+{ return ~groove_crc32(~0U, e, offsetof(struct rain_entry, crc)); }
+/* Report errors so a failed tuning write cannot mark the project clean.
+ * The slot's midirain entry is written in the same sector image and commit. */
 static int tuning_save(unsigned slot)
 {
     struct groove_tuning tables[GROOVE_TRACKS];
+    uint8_t rain[GROOVE_MIDIRAIN_STATE_BYTES];
     uint32_t key[3];
-    if (!groove_tuning_capture)
-        return 0;
-    int r = groove_arrangement_tuning_capture(tables);
+    unsigned tuned = groove_tuning_capture != 0;
+    int r = tuned ? groove_arrangement_tuning_capture(tables) : 0;
     if (r)
         return r;
     r = tuning_blocked();
     if (r)
-        return r < 0 ? r : tuning_has_values(tables) ? GROOVE_PROJECT_TUNING_SPACE : 0;
+        return r < 0 ? r : tuned && tuning_has_values(tables) ? GROOVE_PROJECT_TUNING_SPACE : 0;
     r = tuning_key(slot, key);
     if (r)
         return r;
+    unsigned rained = groove_midirain_state_save(rain) == (int)sizeof rain;
     struct tuning_sector *s = malloc(2U * sizeof *s);
     if (!s)
         return GROOVE_PROJECT_MEMORY;
     struct tuning_sector *old = s + 1;
     r = fm1_flash_read(GROOVE_TUNING_OFFSET, old, sizeof *old);
+    /* Without the tuning hook, tuning_upgrade cannot convert a version-1
+     * sector; leave it for a firmware that can rather than reset it here. */
+    if (!r && !tuned && old->magic == TUNING_MAGIC && old->version != TUNING_VERSION) {
+        free(s);
+        return 0;
+    }
     if (!r) {
         *s = *old;
         if (s->magic != TUNING_MAGIC || s->version != TUNING_VERSION) {
@@ -392,10 +420,23 @@ static int tuning_save(unsigned slot)
             s->magic = TUNING_MAGIC;
             s->version = TUNING_VERSION;
         }
-        struct tuning_entry *e = &s->entry[slot];
-        e->key = key[2];
-        memcpy(e->t, tables, sizeof tables);
-        e->crc = entry_crc(e);
+        if (tuned) {
+            struct tuning_entry *e = &s->entry[slot];
+            e->key = key[2];
+            memcpy(e->t, tables, sizeof tables);
+            e->crc = entry_crc(e);
+        }
+        if (s->rain.magic != RAIN_MAGIC) {
+            memset(&s->rain, 0xff, sizeof s->rain);
+            s->rain.magic = RAIN_MAGIC;
+        }
+        struct rain_entry *m = &s->rain.entry[slot];
+        memset(m, 0xff, sizeof *m);
+        if (rained) {
+            m->key = key[2];
+            memcpy(m->blob, rain, sizeof rain);
+            m->crc = rain_entry_crc(m);
+        }
         if (memcmp(s, old, sizeof *s)) {
             r = tuning_commit(s);
         }
@@ -429,6 +470,28 @@ static int tuning_read(unsigned slot, const uint32_t key[3],
                        : e.key == key[2] && e.crc == entry_crc(&e)) && tuning_tables_valid(e.t))
         memcpy(tables, e.t, sizeof e.t);
     return 0;
+}
+/* Like tuning_read: *found is 0 (defaults, rain off) unless this slot's entry
+ * exists, matches the project contents and passes its CRC. I/O errors abort. */
+static int rain_read(unsigned slot, uint32_t key, uint8_t blob[GROOVE_MIDIRAIN_STATE_BYTES], unsigned *found)
+{
+    *found = 0;
+    int r = tuning_blocked();
+    if (r)
+        return r < 0 ? r : 0;
+    uint32_t head[2], magic, address;
+    struct rain_entry e;
+    r = tuning_location(&address);
+    if (!r) r = fm1_flash_read(address, head, sizeof head);
+    if (!r) r = fm1_flash_read(address + offsetof(struct tuning_sector, rain), &magic, sizeof magic);
+    if (r || head[0] != TUNING_MAGIC || head[1] != TUNING_VERSION || magic != RAIN_MAGIC)
+        return r;
+    r = fm1_flash_read(address + offsetof(struct tuning_sector, rain.entry) + slot * sizeof e, &e, sizeof e);
+    if (!r && e.key == key && e.crc == rain_entry_crc(&e)) {
+        memcpy(blob, e.blob, sizeof e.blob);
+        *found = 1;
+    }
+    return r;
 }
 /* record holds a validated payload. Commit follows the complete header/body. */
 static int program_record(unsigned sector)
@@ -600,14 +663,22 @@ int groove_project_load_slot(unsigned slot)
         r = read_project(sector);
     uint32_t key[3] = {record.header.generation, record.header.crc, 0};
     struct groove_tuning tables[GROOVE_TRACKS];
-    if (!r && groove_tuning_apply) {
+    uint8_t rain[GROOVE_MIDIRAIN_STATE_BYTES];
+    unsigned rained = 0;
+    if (!r)
         key[2] = project_tuning_key();
+    if (!r && groove_tuning_apply)
         r = tuning_read(slot, key, tables);
-    }
+    if (!r)
+        r = rain_read(slot, key[2], rain, &rained);
     if (!r) {
         r = apply_edit(&record.project, 0x82000U + slot);
         if (!r && groove_tuning_apply)
             (void)groove_arrangement_tuning_apply(tables);
+        /* After apply_edit, which decides with the old rain channel whether
+         * our notes were dropped; a new Track releases them on the old one. */
+        if (!r)
+            groove_midirain_state_load(rained ? rain : NULL, rained ? sizeof rain : 0);
     }
     if (!r && settings.slot != slot) {
         settings.slot = (uint8_t)slot;

@@ -384,4 +384,10 @@ void groove_midirain_forget(void);
 unsigned groove_midirain_channel(void);                      /* rain Track's input channel */
 void groove_midirain_project_applied(unsigned channel_before); /* forget unless a Play track shares it */
 struct mr_instance *groove_midirain(void);
+/* Per-project settings (midirain-core's mr_state blob, rain on/off included).
+ * Save returns GROOVE_MIDIRAIN_STATE_BYTES or -1. Load with in == NULL or an
+ * invalid blob restores the defaults with the rain off. */
+enum { GROOVE_MIDIRAIN_STATE_BYTES = 32 };
+int  groove_midirain_state_save(uint8_t out[GROOVE_MIDIRAIN_STATE_BYTES]);
+void groove_midirain_state_load(const uint8_t *in, unsigned n);
 #endif

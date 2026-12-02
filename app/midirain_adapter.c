@@ -199,3 +199,18 @@ void groove_midirain_project_applied(unsigned before)
 }
 
 struct mr_instance *groove_midirain(void) { return &rain; }
+
+_Static_assert(GROOVE_MIDIRAIN_STATE_BYTES == MR_STATE_BYTES, "midirain state blob size");
+int groove_midirain_state_save(uint8_t out[GROOVE_MIDIRAIN_STATE_BYTES])
+{
+    return ready ? mr_state_save(&rain, out, GROOVE_MIDIRAIN_STATE_BYTES) : -1;
+}
+
+/* A loaded project brings its rain settings; anything else means defaults,
+ * rain off. Changing Track or Mode releases our notes on the old channel. */
+void groove_midirain_state_load(const uint8_t *in, unsigned n)
+{
+    if (!ready) return;
+    (void)mr_state_load(&rain, in, n);
+    held_refresh();
+}
