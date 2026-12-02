@@ -1,0 +1,155 @@
+/* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception */
+/* midirain host adapter: the FM1 plays the part of the DAW for midirain-core.
+ * It gives the core time, tempo, transport and recording state, plays its
+ * notes on the rain Track exactly like panel keys (same input channel, so
+ * Local Off, KEY OUT and live recording apply), and routes Held input.
+ * Everything runs on the control task except groove_midirain_intercept,
+ * which runs on the MIDI routing task and only touches the routing-side
+ * state below plus a single-producer queue drained by the control task.
+ * With the rain off nothing is sent, so the firmware behaves as before. */
+#include "instrument.h"
+#include "midirain.h"
+#include <string.h>
+#ifdef FM1_HOST_TEST
+#include <stdatomic.h>
+#define WORD _Atomic(unsigned)
+#else
+#define WORD volatile unsigned
+#endif
+
+static struct mr_instance rain;
+static unsigned ready;
+
+/* Routing task -> control task: Held notes (note | velocity << 7). */
+enum { HELD_QUEUE = 64, HELD_OFF = 0xffU };
+static WORD held_read, held_write;
+static uint16_t held_data[HELD_QUEUE];
+/* Input channel swallowed for Held, or HELD_OFF. Written by the control task. */
+static WORD held_channel = HELD_OFF;
+/* Routing task only: channel + 1 of each note-on that was swallowed, so its
+ * note-off is swallowed too (and a note-off whose note-on reached the Track
+ * is never taken from it). */
+static uint8_t swallowed[128];
+
+static void barrier(void)
+{
+#ifndef FM1_HOST_TEST
+    __asm__ volatile("csync" ::: "memory");
+#endif
+}
+
+static unsigned rain_track(void)
+{
+    struct mr_params p;
+    mr_get_params(&rain, &p);
+    return p.track < GROOVE_TRACKS ? p.track : 0;
+}
+
+static int send(void *ctx, uint8_t status, uint8_t note, uint8_t velocity)
+{
+    (void)ctx;
+    uint8_t m[3] = {(uint8_t)((status & 0xf0U) | (groove_midi_input_channel(rain_track()) & 15U)), note, velocity};
+    return groove_midi_local(m, sizeof m) ? -1 : 0;
+}
+
+static void track_name(void *ctx, unsigned track, char out[16])
+{
+    (void)ctx;
+    static const char *const names[GROOVE_SOURCES] = {"DX7", "303", "808", "PSG", "Pluck", "Sampler"};
+    unsigned type = groove_source_type(track);
+    const char *name = type < GROOVE_SOURCES ? names[type] : "";
+    unsigned n = 0;
+    out[n++] = 'T';
+    out[n++] = (char)('1' + (track % 10U));
+    memcpy(out + n, " \xc2\xb7 ", 4); n += 4; /* " · " */
+    while (*name && n < 15) out[n++] = *name++;
+    out[n] = 0;
+}
+
+static unsigned track_count(void *ctx) { (void)ctx; return GROOVE_TRACKS; }
+
+void groove_midirain_init(void)
+{
+    static const struct mr_host host = {NULL, send, track_name, track_count};
+    held_channel = HELD_OFF;
+    ready = 0;
+    barrier();
+    held_read = held_write;
+    mr_init(&rain, &host, fm1_millis() ^ 0x6d72U);
+    ready = 1;
+}
+
+/* Control task: the Held gate follows the rain and its Mode and Track. */
+static void held_refresh(void)
+{
+    struct mr_params p;
+    mr_get_params(&rain, &p);
+    unsigned channel = mr_raining(&rain) && p.mode == 1 ? groove_midi_input_channel(rain_track()) & 15U : HELD_OFF;
+    if (held_channel != channel) held_channel = channel;
+}
+
+void groove_midirain_poll(uint32_t now)
+{
+    if (!ready) return;
+    unsigned r = held_read;
+    while (r != held_write) {
+        barrier();
+        unsigned v = held_data[r & (HELD_QUEUE - 1U)];
+        mr_note_in(&rain, v & 127U, v >> 7);
+        ++r;
+    }
+    held_read = r;
+    struct mr_host_time t;
+    memset(&t, 0, sizeof t);
+    if (mr_raining(&rain)) {
+        struct groove_view view;
+        memset(&view, 0, sizeof view);
+        groove_get_view(rain_track(), 0, &view);
+        /* Integer BPM; zero while MIDI clock is not locked. */
+        unsigned bpm = view.tempo ? view.tempo : groove_tempo_saved();
+        t.bpm = (uint16_t)(bpm ? bpm : 120U);
+        t.playing = view.playing ? 1 : 0;
+        t.play_step = view.play_step; /* one step is one sixteenth note */
+        t.has_step = 1;
+        t.mute_new_notes = groove_edit_recording() && !view.playing;
+    }
+    mr_process(&rain, now, &t);
+    held_refresh();
+}
+
+/* MIDI routing task. Swallows note on/off on the rain Track's input channel
+ * only while it rains in Held mode (and the note-offs of notes it took). */
+int groove_midirain_intercept(const uint8_t *m, size_t n)
+{
+    if (!m || n != 3 || m[1] > 127U) return 0;
+    unsigned kind = m[0] & 0xf0U, channel = m[0] & 15U, note = m[1], velocity = m[2] & 127U;
+    if (kind != 0x80U && kind != 0x90U) return 0;
+    if (kind == 0x80U) velocity = 0;
+    if (velocity) {
+        if (held_channel != channel) return 0;
+        swallowed[note] = (uint8_t)(channel + 1U);
+    } else {
+        if (swallowed[note] != channel + 1U) return 0;
+        swallowed[note] = 0;
+    }
+    unsigned w = held_write;
+    if (w - held_read < HELD_QUEUE) {
+        held_data[w & (HELD_QUEUE - 1U)] = (uint16_t)(note | velocity << 7);
+        barrier();
+        held_write = w + 1U;
+    }
+    return 1;
+}
+
+void groove_midirain_key(unsigned note, unsigned velocity)
+{
+    if (ready) mr_note_in(&rain, note, velocity);
+}
+
+/* The firmware dropped its notes without note-offs: forget ours too. */
+void groove_midirain_forget(void)
+{
+    if (ready) mr_forget(&rain);
+}
+
+struct mr_instance *groove_midirain(void) { return &rain; }

@@ -371,4 +371,15 @@ FM1_DSP_CODE void groove_midi_note(unsigned track, unsigned note, unsigned veloc
 FM1_DSP_CODE void groove_midi_track_reset(unsigned track);
 FM1_DSP_CODE void groove_midi_transport(unsigned owner, uint8_t status);
 FM1_DSP_CODE void groove_midi_clock(unsigned owner, unsigned tempo);
+
+/* midirain (third_party/midirain-core) hosted as a MIDI effect. Control task
+ * only, except intercept, which belongs to the MIDI routing task: it returns 1
+ * when it swallowed a Held note (raining, Mode Held, rain Track's channel). */
+struct mr_instance;
+void groove_midirain_init(void);
+void groove_midirain_poll(uint32_t now);
+int  groove_midirain_intercept(const uint8_t *m, size_t n);   /* 1 = swallowed */
+void groove_midirain_key(unsigned note, unsigned velocity);   /* panel keys on the page, Held */
+void groove_midirain_forget(void);
+struct mr_instance *groove_midirain(void);
 #endif

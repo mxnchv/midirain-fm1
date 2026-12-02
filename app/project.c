@@ -43,10 +43,16 @@ static int recover_staging(void);
 extern int groove_project_apply_edit(const struct groove_project *, unsigned) __attribute__((weak));
 static int apply_edit(const struct groove_project *p, unsigned operation)
 {
+    int r;
     if (groove_project_apply_edit)
-        return groove_project_apply_edit(p, operation);
-    groove_edit_checkpoint(operation);
-    return groove_project_apply(p);
+        r = groove_project_apply_edit(p, operation);
+    else {
+        groove_edit_checkpoint(operation);
+        r = groove_project_apply(p);
+    }
+    /* Applying a project resets its tracks' live notes without note-offs. */
+    if (!r) groove_midirain_forget();
+    return r;
 }
 struct groove_project *groove_project_scratch(void) { return &record.project; }
 
@@ -787,6 +793,7 @@ void groove_project_init(void)
     role_pending = 2;
     settings_dirty = 0;
     settings_result = 0;
+    groove_midirain_init();
 }
 void groove_project_poll(void)
 {
