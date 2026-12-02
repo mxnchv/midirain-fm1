@@ -95,13 +95,19 @@ static void held_refresh(void)
 void groove_midirain_poll(uint32_t now)
 {
     if (!ready) return;
-    unsigned r = held_read, w = held_write;
-    barrier();
+    /* Pending offs first, then the write index: every off in this snapshot
+     * was requested after its note-on was queued, so that note-on is inside
+     * [r, w) and plays before the off below. Read the other way round, an off
+     * could pass a note-on queued between the two reads and leave a Held pitch
+     * stuck; this order can only release one early. */
     uint32_t offs[4];
     for (unsigned i = 0; i < 4; ++i) {
         offs[i] = off_request[i] ^ off_done[i];
         off_done[i] ^= offs[i];
     }
+    barrier();
+    unsigned r = held_read, w = held_write;
+    barrier();
     while (r != w) {
         unsigned v = held_data[r & (HELD_QUEUE - 1U)];
         mr_note_in(&rain, v & 127U, v >> 7);
