@@ -48,28 +48,22 @@ jobs:
             }
             return $null
           }
-          # Sin ejecutar nada: abrir el instalador como archivo comprimido y,
-          # dentro, cada archivo comprimido que haya (hasta 4 niveles).
-          & 7z x $exe -oC:\jl-extract -y | Select-Object -Last 3
-          "Contenido del instalador:"
-          Get-ChildItem C:\jl-extract -Recurse -File | ForEach-Object { "  $($_.Length)`t$($_.FullName)" }
-          $done = @{}
-          for ($level = 1; $level -le 4; $level++) {
-            $found = $false
-            foreach ($f in Get-ChildItem C:\jl-extract -Recurse -File | Where-Object { $_.Extension -match '^\.(7z|zip|cab|msi|exe|tar|gz|xz|bz2|rar)$' -and $_.Name -ne 'clang.exe' -and $_.Length -gt 1MB }) {
-              if ($done[$f.FullName]) { continue }
-              $done[$f.FullName] = $true
-              $dest = "$($f.FullName).x"
-              & 7z x $f.FullName "-o$dest" -y 2>&1 | Out-Null
-              if ($LASTEXITCODE -eq 0) { "Abierto: $($f.FullName)"; $found = $true }
-            }
+          # El instalador es Inno Setup. 1) innoextract lo abre sin ejecutarlo.
+          choco install innoextract -y --no-progress | Select-Object -Last 2
+          & innoextract --version | Select-Object -First 1
+          & innoextract -e -s -d C:\jl-extract $exe
+          "innoextract terminó con $LASTEXITCODE"
+          $pi32 = Find-Pi32 | Select-Object -Last 1
+          # 2) Si no, instalación silenciosa de Inno, con límite de 15 minutos.
+          if (-not ($pi32 -and (Test-Path $pi32))) {
+            "Probando la instalación silenciosa /VERYSILENT"
+            $p = Start-Process $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/SP-','/NORESTART','/DIR=C:\jl-extract\install' -PassThru
+            if (-not $p.WaitForExit(900000)) { "El instalador no terminó en 15 minutos"; $p.Kill() }
             $pi32 = Find-Pi32 | Select-Object -Last 1
-            if ($pi32 -and (Test-Path $pi32)) { break }
-            if (-not $found) { break }
           }
           if (-not ($pi32 -and (Test-Path $pi32))) {
-            "No encuentro pi32/bin/clang.exe con el hash esperado. Archivos grandes:"
-            Get-ChildItem C:\jl-extract -Recurse -File | Where-Object Length -gt 1MB | ForEach-Object { "  $($_.Length)`t$($_.FullName)" }
+            "No encuentro pi32/bin/clang.exe con el hash esperado. Carpetas extraídas:"
+            Get-ChildItem C:\jl-extract -Recurse -Directory -Depth 3 | Select-Object -First 60 | ForEach-Object { "  $($_.FullName)" }
             throw 'Compilador JieLi no encontrado'
           }
           "Compilador en $pi32"
