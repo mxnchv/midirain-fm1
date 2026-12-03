@@ -85,8 +85,8 @@ jobs:
           $mr = $rows | Where-Object { $_.name -match '^(mr_|midirain|groove_midirain)' -or $_.name -match 'midirain' }
           "midirain: $(($mr | Measure-Object size -Sum).Sum) bytes en $($mr.Count) símbolos"
           $mr | Sort-Object size -Descending | Select-Object -First 40 | ForEach-Object { "  $($_.size)`t$($_.kind)`t$($_.name)" }
-          'Los 40 símbolos más grandes del firmware:'
-          $rows | Sort-Object size -Descending | Select-Object -First 40 | ForEach-Object { "  $($_.size)`t$($_.kind)`t$($_.name)" }
+          'Símbolos de flash (código y datos fijos) de 200 bytes o más:'
+          $rows | Where-Object { $_.kind -notmatch '^[bBsS]$' -and $_.size -ge 200 } | Sort-Object size -Descending | ForEach-Object { "  $($_.size)`t$($_.kind)`t$($_.name)" }
           & (Join-Path $env:FM1_PI32_TOOLCHAIN 'bin/llvm-objdump.exe') -h $elf
 
       - name: Guardar el .fwsc
