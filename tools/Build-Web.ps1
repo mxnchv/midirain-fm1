@@ -111,6 +111,9 @@ $versionMatch = [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'app/vers
 if (!$versionMatch.Success) { throw 'Set FM1_RELEASE_VERSION in app/version.h.' }
 $releaseVersion = $versionMatch.Groups[1].Value
 $notices = @("APP: GPLv3 with the FM1 SDK linking exception; no warranty. SDK and firmware resources have separate redistribution terms in THIRD_PARTY.md. Source: $SourceUrl")
+$rainMatch = [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'app/version.h')), '(?m)^#define MIDIRAIN_FM1_VERSION "([^"]+)"')
+if (!$rainMatch.Success) { throw 'Set MIDIRAIN_FM1_VERSION in app/version.h.' }
+$notices += "midirain-fm1 $($rainMatch.Groups[1].Value) (midirain-core MIT; Jost SIL OFL)"
 if ($PackageJson) {
     $package = $PackageJson | ConvertFrom-Json
     if ($package.schema -ne 1 -or $package.release_version -cne $releaseVersion) { throw 'Firmware and web release versions differ.' }

@@ -50,6 +50,9 @@ web = (root / "sdk/Update.html.in").read_text(encoding="utf-8")
 web = re.sub(r'<a\b[^>]*href="/\*FM1_SOURCE_URL\*/"[^>]*>(.*?)</a>', r"<span>\1 (local preview)</span>", web)
 notices = ["APP: GPLv3 with the FM1 SDK linking exception; no warranty. SDK and firmware resources have "
            "separate redistribution terms in THIRD_PARTY.md. Source: "]
+mv = re.search(r'(?m)^#define MIDIRAIN_FM1_VERSION "([^"]+)"', (root / "app/version.h").read_text(encoding="utf-8"))
+if not mv: sys.exit("Falta MIDIRAIN_FM1_VERSION en app/version.h")
+notices.append(f"midirain-fm1 {mv.group(1)} (midirain-core MIT; Jost SIL OFL)")
 for f in ("THIRD_PARTY.md", "LICENSE.md"):
     notices.append(f"\n===== {f} =====\n" + (root / f).read_text(encoding="utf-8"))
 rep = {

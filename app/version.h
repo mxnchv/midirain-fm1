@@ -4,5 +4,7 @@
 
 #define FM1_RELEASE_VERSION "V14"
 #define FM1_UPDATE_PRODUCT "FM-1_8000014"
+/* midirain-fm1 fork version, shown at boot and in the Workbench notice. */
+#define MIDIRAIN_FM1_VERSION "0.1"
 
 #endif

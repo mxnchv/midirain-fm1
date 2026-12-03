@@ -1360,6 +1360,7 @@ static __attribute__((noinline, cold, minsize)) void boot_draw(void)
         text((240 - 12 * (sizeof FM1_RELEASE_VERSION - 1)) / 2, 120,
              FM1_RELEASE_VERSION, 2, TEXT, BACK);
         text(102, 208, "M-VAVE", 1, DIM, BACK);
+        text(72, 194, "midirain-fm1 " MIDIRAIN_FM1_VERSION, 1, DIM, BACK);
     }
     if (cache->middle_cache == boot_phase) return;
     cache->middle_cache = boot_phase;

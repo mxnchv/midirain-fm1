@@ -1,3 +1,109 @@
+# midirain-fm1
+
+Versión 0.1. Fork del firmware FM1 Open V14 de M-VAVE que incluye
+[midirain-core](third_party/midirain-core): un efecto MIDI en el que la lluvia
+cae sobre columnas de notas y cada gota que toca el suelo dispara una nota en
+una pista del FM1. El FM1 sigue funcionando como siempre; la lluvia vive en su
+propia página.
+
+El README oficial de FM1 Open V14 sigue más abajo, sin cambios.
+
+## Controles
+
+- **HOME+ARP** abre la página de midirain. **HOME** sale.
+- **SEL** cambia de página: Rain, Notes, Play.
+- **PLAY** enciende o apaga la lluvia en la página. No toca el transporte del FM1.
+- **K1-K4** editan los cuatro valores de la página que se ve.
+- **HOME+PLAY** lo para todo, incluida la lluvia.
+- El resto de botones y los encoders SELECT, ALGO y PRESETS no hacen nada en la página.
+
+| Página | K1 | K2 | K3 | K4 |
+| --- | --- | --- | --- | --- |
+| Rain | Density | Fall | Wind | Distance |
+| Notes | Root | Scale | Low | High |
+| Play | Mode | Length | Sync | Track |
+
+La lluvia sigue sonando al salir de la página.
+
+### Modo Held
+
+Con Mode en Held, las teclas del FM1 en la página y el MIDI externo que entra por
+el canal de entrada de la pista elegida (Track) eligen columnas: no suenan, y esas
+notas tampoco salen por MIDI Thru. Con Mode en Scale, las teclas en la página
+tocan la pista de la lluvia.
+
+## Grabación
+
+- En directo (REC con el transporte en marcha) se graba la lluvia.
+- Por pasos (REC con el transporte parado) la lluvia se calla.
+- Las teclas en modo Scale en la página tocan la pista de la lluvia y se graban si
+  esa pista se está grabando.
+
+## Guardado
+
+- Los ajustes de midirain se guardan con cada proyecto.
+- Un proyecto guardado con la lluvia encendida vuelve a llover al cargarlo y al
+  encender el aparato.
+- Los demos y los proyectos importados arrancan con la lluvia apagada.
+- Las copias del Workbench no llevan los ajustes de midirain.
+- Con un banco de samples antiguo sobredimensionado, guardar con midirain cambiado
+  da error.
+
+## Qué se ve y qué no
+
+- La marca de lluvia (una raya blanca a la derecha de la cabecera) solo aparece en
+  las páginas con la cabecera del FM1.
+- En la página de midirain no se ven los avisos del FM1 (MASTER, AUDIO OVERLOAD...).
+
+## Compilar el simulador en Mac
+
+Hace falta el WASI SDK 27.
+
+```
+git submodule update --init
+python3 -I tools/build_web_mac.py . <WASI SDK 27>
+```
+
+Abre `build/preview/index.html` con un servidor local (el navegador no carga
+`.wasm` desde `file://`), por ejemplo `cd build/preview && python3 -m http.server 8000`.
+Las pruebas del núcleo: `make -C third_party/midirain-core/tests`.
+
+## Submódulo
+
+`third_party/midirain-core` es un submódulo de git. Si clonas el repositorio,
+ejecuta `git submodule update --init`.
+
+> **Aviso:** `.gitmodules` todavía apunta a una ruta local. Hay que cambiarla por
+> la URL de GitHub de midirain-core antes de publicar.
+
+## Compilar el firmware real (Windows)
+
+**Todavía no está hecho.** Hasta ahora solo se ha probado el simulador; el firmware
+no se ha compilado para el aparato ni se ha probado en él.
+
+1. Haz antes una copia completa con el Workbench (proyectos, voces y samples).
+2. Compila: `./sdk/Build.ps1 -FirmwareOnly -Toolchain 'C:\JL\pi32'`. Genera un `.fwsc`.
+3. Instálalo con el Workbench.
+
+## Probar en el aparato
+
+**Todavía no está hecho.**
+
+- [ ] Repetir en el aparato la prueba de la página (abrir con HOME+ARP, las tres páginas, PLAY, Held, HOME+PLAY).
+- [ ] 10 minutos con Density al 100 % y Length en 2000 ms, con el secuenciador en otras pistas: sin AUDIO OVERLOAD, MIDI FULL ni CPU GUARD.
+- [ ] Medir la tasa de imagen de la página. Si baja de 30 fps, bajar el ritmo de dibujo, nunca el de las notas.
+- [ ] Volver al V14 oficial y comprobar que los proyectos siguen ahí.
+
+## Licencias
+
+- Este firmware: GPLv3 (con la excepción de enlazado del SDK de FM1; ver `LICENSE.md`).
+- midirain-core: MIT.
+- Jost (tipografía de la página): SIL OFL.
+
+Más detalles en `THIRD_PARTY.md`.
+
+---
+
 # FM1 Open V14
 
 English · [简体中文](README.zh-CN.md)
