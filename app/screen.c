@@ -3,6 +3,7 @@
 #include "fm_patch.h"
 #include "version.h"
 #include "fm1_engine_control.h"
+#include "midirain.h"
 #include <string.h>
 enum {
     BACK = 0x0000,
@@ -123,7 +124,7 @@ static void text(unsigned x, unsigned y, const char *s, unsigned scale, uint16_t
 }
 /* Eight tracks stay visible on HOME. SEQ maps the sixteen white keys to one
  * quarter of the 64-step pattern. All drawing and edits run on app_control. */
-enum { OVERVIEW, STEPS, FM_EDIT, FM_ENV, FM_LFO, TONE_EDIT, MIX, BLE, PROJECT, NAME, EFFECTS, SOURCE, ACTIONS, STEP_EDIT, RHYTHM, FM_QUICK, PRESET_BROWSER, ARP_EDIT, STARTUP };
+enum { OVERVIEW, STEPS, FM_EDIT, FM_ENV, FM_LFO, TONE_EDIT, MIX, BLE, PROJECT, NAME, EFFECTS, SOURCE, ACTIONS, STEP_EDIT, RHYTHM, FM_QUICK, PRESET_BROWSER, ARP_EDIT, STARTUP, MIDIRAIN };
 enum { OCT_DOWN, OCT_UP, FX, SCL, ENV, LFO, EDIT, GLO, HOME, SAVE, ARP, SEQ, PLAY, REC };
 #define BUTTON(b) (1U << (b))
 static const uint16_t colors[8] = {0x3c9f, 0x07bf, 0x4eae, 0x06d4, 0xac9f, 0xed18, 0xff06, 0xfba5};
@@ -180,6 +181,9 @@ static uint8_t operator_page[GROOVE_TRACKS][8], operator_selected[GROOVE_TRACKS]
 static uint8_t tone_pages[GROOVE_TRACKS][GROOVE_PADS + 1], drum_parts[GROOVE_TRACKS];
 static uint32_t operator_time[6], operator_held, operator_long;
 static uint8_t key_note[27], key_track[27], retry_reset;
+/* Panel keys fed to midirain as Held input on its page (no sound). */
+static uint8_t rain_key[27];
+static uint32_t rain_keys;
 static uint32_t previous_buttons, previous_keys, blocked_keys, frame_ms, glo_ms;
 static uint32_t project_keys; /* Held Play pitches across a project remapping. */
 static uint32_t encoder_time[7];
@@ -237,7 +241,7 @@ static char edit_character(char old, int delta)
 }
 struct draw_cache {
     unsigned shown_page;
-    uint32_t header_cache, title_cache, middle_cache, hint_cache, hold_cache, seq_cache;
+    uint32_t header_cache, title_cache, middle_cache, hint_cache, hold_cache, seq_cache, rain_cache;
     uint32_t foot_cache[4], row_cache[8], middle_shape, cell_cache[8][16], tile_cache[16];
     unsigned meter_cache[8];
 };
@@ -494,6 +498,16 @@ static __attribute__((noinline)) void header(const struct groove_view *v)
         text(192, 12, writing ? count ? counting : v->playing ? "REC" : "STEP"
              : groove_arp_enabled(track) ? "ARP" : "LIVE", 1, writing ? BACK : TEXT, color);
     }
+}
+/* While it rains, a 1x5 white mark at the right end of the header says so on
+ * every page that has the header; it is erased when the rain stops. */
+static void rain_mark(void)
+{
+    if (paint_rendering && paint_top >= 30) return;
+    unsigned raining = mr_raining(groove_midirain()) != 0;
+    if (cache->rain_cache == raining) return;
+    cache->rain_cache = raining;
+    paint_fill(235, 12, 1, 5, raining ? 0xffff : BACK);
 }
 static __attribute__((noinline)) void overview(const struct groove_view v[8])
 {
@@ -1203,6 +1217,7 @@ static void leds(const struct groove_view *v, unsigned visible)
         for (unsigned key = 0; key < 27; ++key)
             if (key_note[key] != 0xff)
                 bits |= 1U << key;
+    if (visible == MIDIRAIN) bits |= rain_keys;
     if (visible == FM_EDIT) {
         for (unsigned i = 0; i < 10; ++i) bits &= ~(1U << edit_keys[i]);
         for (unsigned i = 0; i < 6; ++i)
@@ -1229,7 +1244,8 @@ static void leds(const struct groove_view *v, unsigned visible)
         | ((visible == FM_EDIT && (fm_group == 4 || fm_group == 5)) << SCL)
         | ((visible == STEPS || visible == ACTIONS || visible == STEP_EDIT || visible == RHYTHM) << SEQ)
         | ((writing != 0) << REC)
-        | ((v->playing != 0) << PLAY) | ((visible == MIX) << GLO)
+        | (((visible == MIDIRAIN ? (unsigned)mr_raining(groove_midirain()) : v->playing) != 0) << PLAY)
+        | ((visible == MIX) << GLO)
         | ((visible == FM_EDIT || visible == TONE_EDIT || visible == FM_QUICK || visible == STEP_EDIT) << EDIT)
         | ((visible == FM_ENV) << ENV) | ((visible == FM_LFO) << LFO)
         | ((visible == PROJECT || visible == SOURCE || (visible == ACTIONS && action_confirm)) << SAVE);
@@ -1359,7 +1375,7 @@ static void draw_page_body(const struct fm1_ble_status *ble)
         cache->shown_page = visible;
         paint_fill(0, 0, 240, 240, BACK);
         if (visible != STARTUP) paint_fill(0, 29, 240, 1, PANEL);
-        cache->header_cache = cache->title_cache = cache->middle_cache = cache->hint_cache = cache->hold_cache = cache->seq_cache = ~0U;
+        cache->header_cache = cache->title_cache = cache->middle_cache = cache->hint_cache = cache->hold_cache = cache->seq_cache = cache->rain_cache = ~0U;
         memset(cache->foot_cache, 0xff, sizeof cache->foot_cache);
         memset(cache->row_cache, 0xff, sizeof cache->row_cache);
         memset(cache->cell_cache, 0xff, sizeof cache->cell_cache);
@@ -1384,6 +1400,7 @@ static void draw_page_body(const struct fm1_ble_status *ble)
         return;
     }
     header(v);
+    rain_mark();
     if (visible >= SOURCE) {
         edit_page_draw(visible);
         return;
@@ -1573,8 +1590,34 @@ static void draw_page_body(const struct fm1_ble_status *ble)
         text(6, 231, hint, 1, DIM, BACK);
     }
 }
+/* midirain's own full-screen page: the core paints whole 240-px rows. */
+static unsigned rain_shown(void)
+{
+    return !boot_active && page == MIDIRAIN && !(glo_down && glo_used);
+}
+static void rain_draw(void)
+{
+    struct mr_instance *m = groove_midirain();
+    if (paint_rendering) {
+        mr_draw_rows(m, paint_top, PAINT_ROWS, paint_pixels, FM1_SCREEN_WIDTH, frame_time);
+        return;
+    }
+    leds(&frame_views[track], MIDIRAIN);
+    /* Entering the page, or a failed transfer: the whole screen again. */
+    if (cache->shown_page != MIDIRAIN) {
+        cache->shown_page = MIDIRAIN;
+        mr_invalidate(m);
+    }
+    unsigned y0, y1;
+    if (mr_dirty(m, &y0, &y1, frame_time) && y1 > y0)
+        paint_mark(0, y0, FM1_SCREEN_WIDTH, y1 - y0);
+}
 static void draw_page(const struct fm1_ble_status *ble)
 {
+    if (rain_shown()) {
+        rain_draw();
+        return;
+    }
     draw_page_body(ble);
     if (boot_active || (paint_rendering && paint_top >= 30)) return;
     uint32_t since = 0;
@@ -1668,6 +1711,7 @@ static void paint_flush(void)
         paint_next = (band + 1U) % PAINT_BANDS;
         unsigned left = paint_left[band], width = paint_right[band] - left;
         if (left >= paint_right[band]) continue;
+        if (rain_shown()) { left = 0; width = FM1_SCREEN_WIDTH; }
         paint_top = band * PAINT_ROWS;
         paint_x = left;
         paint_end = left + width;
@@ -1790,6 +1834,7 @@ void groove_screen_init(void)
     cache->shown_page = ~0U;
     led_cache = button_led_cache = 0;
     memset(key_note, 0xff, sizeof key_note); project_keys = 0;
+    memset(rain_key, 0xff, sizeof rain_key); rain_keys = 0;
     memset(operator_page, 0, sizeof operator_page);
     memset(operator_selected, 0, sizeof operator_selected);
     memset(lfo_page, 0, sizeof lfo_page);
@@ -1903,6 +1948,30 @@ static int apply_controls(const struct fm1_controls *controls, uint32_t now,
         arp_down = arp_long = seq_down = rec_down = 0;
         groove_edit_record(0, track, cursor);
         return 1;
+    }
+    /* HOME+ARP (either first) opens midirain. The press is swallowed: ARP's
+     * release is not a tap and its hold does not open the ARP settings. */
+    if (page != MIDIRAIN && (controls->buttons & (BUTTON(HOME) | BUTTON(ARP))) == (BUTTON(HOME) | BUTTON(ARP)) &&
+        (pressed & (BUTTON(HOME) | BUTTON(ARP)))) {
+        arp_down = arp_long = glo_down = glo_used = 0;
+        page = MIDIRAIN;
+        goto controls_done;
+    }
+    /* On the midirain page: HOME leaves, SEL turns its knob page, PLAY starts
+     * and stops the rain (never the transport), K1-K4 edit the shown page.
+     * Every other button and the SELECT, ALGO and PRESETS encoders do nothing. */
+    if (page == MIDIRAIN) {
+        struct mr_instance *m = groove_midirain();
+        play_handled = 1;
+        arp_down = arp_long = seq_down = edit_down = 0;
+        if (pressed & BUTTON(HOME)) page = OVERVIEW;
+        else {
+            if (pressed & BUTTON(SCL)) mr_next_page(m);
+            if (pressed & BUTTON(PLAY)) mr_toggle(m);
+            for (unsigned i = 0; i < 4; ++i)
+                if (controls->encoders[2 + i]) mr_knob(m, i, controls->encoders[2 + i]);
+        }
+        goto controls_done;
     }
     /* A project received over MIDI can replace the current instrument while
      * its editor is open. Leave editors that cannot apply to the new source. */
@@ -2526,6 +2595,30 @@ controls_done:
             keys &= ~(1U << edit_keys[i]);
     if (page == TONE_EDIT && groove_source_type(track) == GROOVE_303)
         keys &= ~((1U << edit_keys[8]) | (1U << edit_keys[9]));
+    /* On the midirain page the keys belong to the rain Track: in Held they are
+     * its columns (no sound), otherwise they play that Track like any key. */
+    unsigned play = track, held = 0;
+    if (page == MIDIRAIN) {
+        struct mr_params rain;
+        mr_get_params(groove_midirain(), &rain);
+        play = rain.track < GROOVE_TRACKS ? rain.track : 0;
+        held = rain.mode == 1 && !mode;
+    }
+    if (held || rain_keys) {
+        for (unsigned key = 0; key < 27; ++key) {
+            unsigned note = groove_key_note(play, key, octave), bit = 1U << key;
+            if ((rain_keys & bit) && (!held || !(keys & bit) || rain_key[key] != note)) {
+                groove_midirain_key(rain_key[key], 0);
+                rain_keys &= ~bit;
+            }
+            if (held && note < 128 && (keys & bit) && !(rain_keys & bit)) {
+                groove_midirain_key(note, 100);
+                rain_key[key] = (uint8_t)note;
+                rain_keys |= bit;
+            }
+        }
+    }
+    if (held) keys = 0;
     if (page == STEPS && !writing && !glo_down) {
         struct groove_view view = {0};
         groove_get_view(track, cursor, &view);
@@ -2537,20 +2630,21 @@ controls_done:
             }
     }
     for (unsigned key = 0; key < 27; ++key) {
-        unsigned note = groove_key_note(track, key, octave);
+        unsigned note = groove_key_note(play, key, octave);
         if (key_note[key] != 0xff &&
             (mode || !(keys & (1U << key)) ||
-             (key_note[key] != note && !(project_keys & (1U << key))) || key_track[key] != track)) {
+             (key_note[key] != note && !(project_keys & (1U << key))) || key_track[key] != play)) {
             if (!post((uint8_t)(0x80 + groove_midi_input_channel(key_track[key])), key_note[key], 0, 3))
                 return 0;
             key_note[key] = 0xff;
             project_keys &= ~(1U << key);
         }
         if (!mode && note < 128 && (keys & (1U << key)) && key_note[key] == 0xff) {
-            if (!post((uint8_t)(0x90 + groove_midi_input_channel(track)), (uint8_t)note, 100, 3))
+            if (!post((uint8_t)(0x90 + groove_midi_input_channel(play)), (uint8_t)note, 100, 3))
                 return 0;
             key_note[key] = (uint8_t)note;
-            key_track[key] = (uint8_t)track;
+            key_track[key] = (uint8_t)play;
+            if (page == MIDIRAIN) continue; /* the editor's note and pad stay */
             selected_note = note;
             if (groove_pad_count(track) != 0)
                 drum = (unsigned)groove_pad_index(track, note);
@@ -2787,7 +2881,7 @@ const void *groove_screen_web_targets(void)
     if (glo_down && glo_used) return web_targets;
     struct groove_view v; groove_get_view(track, cursor, &v);
     unsigned type = groove_source_type(track);
-    if (page != BLE && page != PROJECT && page != PRESET_BROWSER && !v.clock_mode)
+    if (page != BLE && page != PROJECT && page != PRESET_BROWSER && page != MIDIRAIN && !v.clock_mode)
         web_target(6, 4, 65, 23, 1, 0, track, "BPM", v.tempo, NULL);
     if (page == OVERVIEW) {
         for (unsigned t = 0; t < 8; ++t) {
