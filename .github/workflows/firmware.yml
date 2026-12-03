@@ -87,7 +87,7 @@ jobs:
           $mr | Sort-Object size -Descending | Select-Object -First 40 | ForEach-Object { "  $($_.size)`t$($_.kind)`t$($_.name)" }
           'Los 40 símbolos más grandes del firmware:'
           $rows | Sort-Object size -Descending | Select-Object -First 40 | ForEach-Object { "  $($_.size)`t$($_.kind)`t$($_.name)" }
-          & (Join-Path $env:FM1_PI32_TOOLCHAIN 'bin/llvm-size.exe') -A $elf 2>$null
+          & (Join-Path $env:FM1_PI32_TOOLCHAIN 'bin/llvm-objdump.exe') -h $elf
 
       - name: Guardar el .fwsc
         uses: actions/upload-artifact@v4
