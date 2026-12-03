@@ -88,11 +88,36 @@ Las pruebas del núcleo: `make -C third_party/midirain-core/tests`.
 ejecuta `git submodule update --init`. Viene de
 [mxnchv/midirain-core](https://github.com/mxnchv/midirain-core).
 
+## Instalar
+
+Hace falta Chrome (o Edge) de escritorio, un cable USB de datos y permitir MIDI con
+SysEx cuando lo pida. No desconectes el FM1 mientras escribe.
+
+1. **Pasa al firmware Open V14 oficial**, que aún lleva dentro los 128 sonidos de
+   fábrica: en el [Workbench oficial](https://open.m-vave.com/fm1-workbench),
+   *Device update*. Desde el firmware original V15 hay que usar *Enable force flash
+   and reconnect*; los proyectos y samples del V15 no pasan al Open.
+2. **Guarda los sonidos de fábrica en la librería de voces**: en *Projects & sounds*,
+   para cada grupo A, B, C y D, *Export this group* y después
+   *Replace these 32 voices from file* con ese mismo archivo. Así quedan escritos
+   en el FM1 (midirain-fm1 no lleva la copia de fábrica: un grupo sin guardar
+   suena como INIT VOICE). Los cuatro archivos son, además, tu copia de seguridad.
+3. **Instala midirain-fm1**: abre `FM1-Official-Open-Source.html` (está en los
+   *Artifacts* de cada ejecución de *Actions*, junto al `.fwsc`), *Device update*,
+   *Start update*. Es la misma página del Workbench con este firmware dentro.
+4. Comprueba que el arranque muestra `midirain-fm1 0.1` y que HOME+ARP abre la
+   página.
+
+Para volver atrás: el Workbench oficial instala el Open V14 oficial (*Switch to
+Official Open firmware*) o el original V15 (*Restore original V15*, que restaura
+también los 128 sonidos de fábrica).
+
 ## Compilar el firmware real
 
 **En GitHub, sin Windows propio:** cada push a esta rama compila el firmware en un
 ordenador Windows de GitHub Actions (`.github/workflows/firmware.yml`). El `.fwsc`
-se descarga desde la pestaña Actions, en el apartado Artifacts de cada ejecución.
+y la página Workbench que lo instala se descargan desde la pestaña Actions, en el
+apartado Artifacts de cada ejecución. Ocupa 453.512 de los 453.921 bytes que caben.
 
 **En tu propio Windows:**
 
