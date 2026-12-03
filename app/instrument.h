@@ -390,4 +390,5 @@ struct mr_instance *groove_midirain(void);
 enum { GROOVE_MIDIRAIN_STATE_BYTES = 32 };
 int  groove_midirain_state_save(uint8_t out[GROOVE_MIDIRAIN_STATE_BYTES]);
 void groove_midirain_state_load(const uint8_t *in, unsigned n);
+unsigned groove_midirain_state_default(void); /* 1: default settings, rain off */
 #endif

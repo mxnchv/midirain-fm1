@@ -318,11 +318,15 @@ static int tuning_has_values(const struct groove_tuning tables[GROOVE_TRACKS])
             if (tables[i].main[k] || tables[i].alt[k]) return 1;
     return 0;
 }
+/* Checked before the project record is written, so a refusal changes nothing.
+ * A legacy sample bank in the tuning sector leaves no room for tuning or for
+ * non-default midirain settings. */
 static int tuning_can_save(void)
 {
-    if (!groove_tuning_capture) return 0;
     int r = tuning_blocked();
     if (r <= 0) return r;
+    if (!groove_midirain_state_default()) return GROOVE_PROJECT_TUNING_SPACE;
+    if (!groove_tuning_capture) return 0;
     struct groove_tuning tables[GROOVE_TRACKS];
     r = groove_arrangement_tuning_capture(tables);
     return r ? r : tuning_has_values(tables) ? GROOVE_PROJECT_TUNING_SPACE : 0;
@@ -720,6 +724,7 @@ int groove_project_import(const uint8_t *bytes, unsigned length)
             (void)groove_arrangement_tuning_apply(block.t);
         else
             tuning_zero();
+        groove_midirain_state_load(NULL, 0); /* a project file has no rain settings */
         groove_project_touch();
     }
     return r;
@@ -748,7 +753,7 @@ int groove_factory_load(unsigned index)
     int r = groove_factory_build(index, &record.project);
     if (r) return r;
     r = apply_edit(&record.project, 0x84000U + index);
-    if (!r) { tuning_zero(); groove_project_touch(); }
+    if (!r) { tuning_zero(); groove_midirain_state_load(NULL, 0); groove_project_touch(); }
     return r;
 }
 /* BLE MIDI follows the radio master switch. Ignore the old separate MIDI-off

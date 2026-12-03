@@ -19,6 +19,8 @@
 
 static struct mr_instance rain;
 static unsigned ready;
+/* State blob of a fresh instance: default parameters, rain off. */
+static uint8_t default_state[MR_STATE_BYTES];
 
 /* Routing task -> control task: Held notes (note | velocity << 7). */
 enum { HELD_QUEUE = 64, HELD_OFF = 0xffU };
@@ -80,6 +82,8 @@ void groove_midirain_init(void)
     barrier();
     held_read = held_write;
     mr_init(&rain, &host, fm1_millis() ^ 0x6d72U);
+    if (mr_state_save(&rain, default_state, sizeof default_state) != MR_STATE_BYTES)
+        memset(default_state, 0, sizeof default_state);
     ready = 1;
 }
 
@@ -213,4 +217,11 @@ void groove_midirain_state_load(const uint8_t *in, unsigned n)
     if (!ready) return;
     (void)mr_state_load(&rain, in, n);
     held_refresh();
+}
+
+unsigned groove_midirain_state_default(void)
+{
+    uint8_t now[MR_STATE_BYTES];
+    return !ready || (mr_state_save(&rain, now, sizeof now) == MR_STATE_BYTES &&
+                      !memcmp(now, default_state, sizeof now));
 }
