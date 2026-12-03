@@ -64,8 +64,7 @@ esta versión ahorra sitio:
 - La marca de lluvia (una raya blanca a la derecha de la cabecera) solo aparece en
   las páginas con la cabecera del FM1.
 - En la página de midirain no se ven los avisos del FM1 (MASTER, AUDIO OVERLOAD...).
-  Si salta AUDIO OVERLOAD, MIDI FULL, MIDI OUT FULL o CPU GUARD mientras estás en
-  ella, el último aviso aparece al salir de la página.
+  Un aviso que salta mientras estás en ella dura 2,5 s: solo lo ves si sales antes.
 - En cada instante suenan como mucho 8 notas nuevas de la lluvia: si caen más a la
   vez (una línea de Sync con mucha lluvia), suenan las 8 más fuertes.
 

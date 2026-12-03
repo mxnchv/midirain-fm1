@@ -173,8 +173,6 @@ static int octave;
 static unsigned step_follow = 1, transport_seen;
 static const char *notice;
 static uint32_t notice_until;
-/* A health notice raised while the midirain page hides notices; shown on leaving it. */
-static const char *rain_notice;
 static char master_notice[24];
 static unsigned step_first(const struct groove_view *v)
 {
@@ -2676,18 +2674,15 @@ void groove_screen_control(void)
         struct fm1_audio_stats dma;
         fm1_audio_stats_read(&dma);
         unsigned adapted = audio.adapted;
-        const char *alarm = NULL;
-        if (health.underruns != health_underruns || dma.overruns != health_dma)
-            alarm = "AUDIO OVERLOAD - REDUCE VOICES";
-        else if (health.midi_dropped != health_dropped)
-            alarm = "MIDI FULL - NOTES RESET";
-        else if (groove_midi_dropped() != health_output)
-            alarm = "MIDI OUT FULL - NOTES RESET";
-        else if (adapted > health_adapted)
-            alarm = "CPU GUARD - VOICES ADAPTED";
-        /* The midirain page draws no notices: keep the last one for later. */
-        if (alarm && rain_shown()) rain_notice = alarm;
-        else if (alarm) { notice = alarm; notice_until = now + 2500U; }
+        if (health.underruns != health_underruns || dma.overruns != health_dma) {
+            notice = "AUDIO OVERLOAD - REDUCE VOICES"; notice_until = now + 2500U;
+        } else if (health.midi_dropped != health_dropped) {
+            notice = "MIDI FULL - NOTES RESET"; notice_until = now + 2500U;
+        } else if (groove_midi_dropped() != health_output) {
+            notice = "MIDI OUT FULL - NOTES RESET"; notice_until = now + 2500U;
+        } else if (adapted > health_adapted) {
+            notice = "CPU GUARD - VOICES ADAPTED"; notice_until = now + 2500U;
+        }
         health_output = groove_midi_dropped();
         health_adapted = adapted;
         health_dma = dma.overruns;
@@ -2753,10 +2748,6 @@ void groove_screen_control(void)
     read_encoders(&controls, now, boundary);
     if (!apply_controls(&controls, now, &ble))
         return;
-    if (rain_notice && !rain_shown()) {
-        notice = rain_notice; notice_until = now + 2500U;
-        rain_notice = NULL;
-    }
     /* Input changes do not wait for the animation timer. LCD work is bounded
      * separately and continues on later polls, even between animation frames. */
     if (now - frame_ms >= 33U || page != old_page || input_changed || saved_cache.shown_page == ~0U) {
