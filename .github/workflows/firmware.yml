@@ -41,32 +41,35 @@ jobs:
           $exe = 'C:\jl-installer\2.5.3.exe'
           "SHA-256 del instalador: $((Get-FileHash $exe -Algorithm SHA256).Hash)"
           function Find-Pi32 {
-            foreach ($root in @('C:\jl-extract', 'C:\JL', "$env:ProgramFiles", "${env:ProgramFiles(x86)}")) {
-              if (-not (Test-Path $root)) { continue }
-              foreach ($c in Get-ChildItem $root -Recurse -Filter clang.exe -ErrorAction SilentlyContinue) {
-                $h = (Get-FileHash $c.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-                if ($h -eq $env:CLANG_SHA256) { return (Split-Path (Split-Path $c.FullName)) }
-              }
+            foreach ($c in Get-ChildItem C:\jl-extract -Recurse -Filter clang.exe -ErrorAction SilentlyContinue) {
+              $h = (Get-FileHash $c.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+              "  clang.exe: $($c.FullName) $h"
+              if ($h -eq $env:CLANG_SHA256) { return (Split-Path (Split-Path $c.FullName)) }
             }
             return $null
           }
-          # 1) Sin ejecutar nada: abrir el instalador como archivo comprimido.
-          & 7z x $exe -oC:\jl-extract -y | Select-Object -Last 5
-          $pi32 = Find-Pi32
-          # 2) Si no se pudo, instalación silenciosa (NSIS y luego Inno Setup).
-          if (-not $pi32) {
-            "7z no lo sacó; probando instalación silenciosa /S"
-            Start-Process $exe -ArgumentList '/S','/D=C:\JL' -Wait -ErrorAction SilentlyContinue
-            $pi32 = Find-Pi32
+          # Sin ejecutar nada: abrir el instalador como archivo comprimido y,
+          # dentro, cada archivo comprimido que haya (hasta 4 niveles).
+          & 7z x $exe -oC:\jl-extract -y | Select-Object -Last 3
+          "Contenido del instalador:"
+          Get-ChildItem C:\jl-extract -Recurse -File | ForEach-Object { "  $($_.Length)`t$($_.FullName)" }
+          $done = @{}
+          for ($level = 1; $level -le 4; $level++) {
+            $found = $false
+            foreach ($f in Get-ChildItem C:\jl-extract -Recurse -File | Where-Object { $_.Extension -match '^\.(7z|zip|cab|msi|exe|tar|gz|xz|bz2|rar)$' -and $_.Name -ne 'clang.exe' -and $_.Length -gt 1MB }) {
+              if ($done[$f.FullName]) { continue }
+              $done[$f.FullName] = $true
+              $dest = "$($f.FullName).x"
+              & 7z x $f.FullName "-o$dest" -y 2>&1 | Out-Null
+              if ($LASTEXITCODE -eq 0) { "Abierto: $($f.FullName)"; $found = $true }
+            }
+            $pi32 = Find-Pi32 | Select-Object -Last 1
+            if ($pi32 -and (Test-Path $pi32)) { break }
+            if (-not $found) { break }
           }
-          if (-not $pi32) {
-            "Probando /VERYSILENT"
-            Start-Process $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\JL' -Wait -ErrorAction SilentlyContinue
-            $pi32 = Find-Pi32
-          }
-          if (-not $pi32) {
-            "No encuentro pi32/bin/clang.exe con el hash esperado. Contenido extraído:"
-            Get-ChildItem C:\jl-extract -Recurse -ErrorAction SilentlyContinue | Select-Object -First 80 FullName
+          if (-not ($pi32 -and (Test-Path $pi32))) {
+            "No encuentro pi32/bin/clang.exe con el hash esperado. Archivos grandes:"
+            Get-ChildItem C:\jl-extract -Recurse -File | Where-Object Length -gt 1MB | ForEach-Object { "  $($_.Length)`t$($_.FullName)" }
             throw 'Compilador JieLi no encontrado'
           }
           "Compilador en $pi32"
