@@ -374,7 +374,8 @@ FM1_DSP_CODE void groove_midi_clock(unsigned owner, unsigned tempo);
 
 /* midirain (third_party/midirain-core) hosted as a MIDI effect. Control task
  * only, except intercept, which belongs to the MIDI routing task: it returns 1
- * when it swallowed a Held note (raining, Mode Held, rain Track's channel). */
+ * when it swallowed a Held note (raining, Mode Held, rain Track's channel).
+ * CC123/CC120 on that channel pass through and also clear the Held input. */
 struct mr_instance;
 void groove_midirain_init(void);
 void groove_midirain_poll(uint32_t now);
@@ -391,4 +392,8 @@ enum { GROOVE_MIDIRAIN_STATE_BYTES = 32 };
 int  groove_midirain_state_save(uint8_t out[GROOVE_MIDIRAIN_STATE_BYTES]);
 void groove_midirain_state_load(const uint8_t *in, unsigned n);
 unsigned groove_midirain_state_default(void); /* 1: default settings, rain off */
+/* Rain settings differ from the last saved or loaded project. The engine's
+ * own dirty check hashes only the project, so the "*" also asks this. */
+void groove_midirain_mark_clean(void);
+unsigned groove_midirain_dirty(void);
 #endif

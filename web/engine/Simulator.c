@@ -318,7 +318,7 @@ EXPORT("sim_project_name") const char *sim_project_name(void)
     static char name[13]; groove_project_name(name); return name;
 }
 EXPORT("sim_preset_position") unsigned sim_preset_position(void) { return groove_screen_preset_position(); }
-EXPORT("sim_project_dirty") unsigned sim_project_dirty(void) { return groove_project_dirty(); }
+EXPORT("sim_project_dirty") unsigned sim_project_dirty(void) { return groove_project_dirty() || groove_midirain_dirty(); }
 EXPORT("sim_edit_revision") uint32_t sim_edit_revision(void) { return groove_edit_revision(); }
 EXPORT("sim_project_revision") uint32_t sim_project_revision(void) { return groove_project_revision(); }
 EXPORT("sim_count_in") unsigned sim_count_in(void) { return groove_sequence_count_in(); }

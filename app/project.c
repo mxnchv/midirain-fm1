@@ -653,6 +653,7 @@ int groove_project_save_slot(unsigned slot)
             settings_changed -= 1500U;
         }
         groove_project_clean();
+        groove_midirain_mark_clean();
     }
     return r;
 }
@@ -689,8 +690,10 @@ int groove_project_load_slot(unsigned slot)
         settings_mark();
         settings_changed -= 1500U;
     }
-    if (!r)
+    if (!r) {
         groove_project_clean();
+        groove_midirain_mark_clean();
+    }
     return r;
 }
 
@@ -898,6 +901,7 @@ void groove_project_poll(void)
     if (restore_pending && groove_project_load_slot(settings.slot) != FM1_FLASH_BUSY) {
         restore_pending = 0;
         groove_project_clean();
+        groove_midirain_mark_clean();
     }
     if (!restore_pending && session_pending) {
         int r = session_settings_load(0);

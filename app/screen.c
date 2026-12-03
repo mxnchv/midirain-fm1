@@ -171,6 +171,8 @@ static int octave;
 static unsigned step_follow = 1, transport_seen;
 static const char *notice;
 static uint32_t notice_until;
+/* A health notice raised while the midirain page hides notices; shown on leaving it. */
+static const char *rain_notice;
 static char master_notice[24];
 static unsigned step_first(const struct groove_view *v)
 {
@@ -441,6 +443,8 @@ static void knob(unsigned col, const char *label, const char *value, uint16_t co
     text(x, 200, label, 1, TEXT, BACK);
     text(x, 212, value, strlen(value) <= 4 ? 2 : 1, color, BACK);
 }
+/* The engine's dirty flag covers the project; the rain settings are ours. */
+static unsigned project_dirty(void) { return groove_project_dirty() || groove_midirain_dirty(); }
 static __attribute__((noinline)) void header(const struct groove_view *v)
 {
     if (paint_rendering && paint_top >= 30) return;
@@ -450,7 +454,7 @@ static __attribute__((noinline)) void header(const struct groove_view *v)
     uint32_t sig = v->tempo | ((uint32_t)v->play_step << 10) |
         ((uint32_t)v->playing << 16) | (writing << 17) |
         ((uint32_t)v->clock_mode << 18) | ((uint32_t)v->clock_state << 19) | (step_follow << 22) | (groove_arp_enabled(track) << 23) |
-        ((uint32_t)(v->sequence_length >> 4) << 24) | (groove_project_dirty() << 27) | (paused << 28) | (count << 29);
+        ((uint32_t)(v->sequence_length >> 4) << 24) | (project_dirty() << 27) | (paused << 28) | (count << 29);
     if (sig == cache->header_cache)
         return;
     uint32_t previous = cache->header_cache, changed = sig ^ previous;
@@ -461,7 +465,7 @@ static __attribute__((noinline)) void header(const struct groove_view *v)
         text(122, 7, "/", 1, DIM, BACK);
     }
     if (first || (changed & (1U << 27)))
-        text(165, 19, groove_project_dirty() ? "*" : " ", 1, AMBER, BACK);
+        text(165, 19, project_dirty() ? "*" : " ", 1, AMBER, BACK);
     if (first || (changed & (7U << 24)))
         number(128, 7, v->sequence_length, 2, 1, DIM, BACK);
     /* Fixed-width glyphs replace their own background; a moving playhead
@@ -1972,10 +1976,15 @@ static int apply_controls(const struct fm1_controls *controls, uint32_t now,
         arp_down = arp_long = seq_down = edit_down = 0;
         if (pressed & BUTTON(HOME)) page = OVERVIEW;
         else {
+            /* Settings and on/off are saved with the project: mark it edited. */
+            uint8_t before[GROOVE_MIDIRAIN_STATE_BYTES], after[GROOVE_MIDIRAIN_STATE_BYTES];
+            int saved = groove_midirain_state_save(before);
             if (pressed & BUTTON(SCL)) mr_next_page(m);
             if (pressed & BUTTON(PLAY)) mr_toggle(m);
             for (unsigned i = 0; i < 4; ++i)
                 if (controls->encoders[2 + i]) mr_knob(m, i, controls->encoders[2 + i]);
+            if (saved != groove_midirain_state_save(after) || memcmp(before, after, sizeof after))
+                groove_project_touch();
         }
         goto controls_done;
     }
@@ -2689,15 +2698,18 @@ void groove_screen_control(void)
         struct fm1_audio_stats dma;
         fm1_audio_stats_read(&dma);
         unsigned adapted = audio.adapted;
-        if (health.underruns != health_underruns || dma.overruns != health_dma) {
-            notice = "AUDIO OVERLOAD - REDUCE VOICES"; notice_until = now + 2500U;
-        } else if (health.midi_dropped != health_dropped) {
-            notice = "MIDI FULL - NOTES RESET"; notice_until = now + 2500U;
-        } else if (groove_midi_dropped() != health_output) {
-            notice = "MIDI OUT FULL - NOTES RESET"; notice_until = now + 2500U;
-        } else if (adapted > health_adapted) {
-            notice = "CPU GUARD - VOICES ADAPTED"; notice_until = now + 2500U;
-        }
+        const char *alarm = NULL;
+        if (health.underruns != health_underruns || dma.overruns != health_dma)
+            alarm = "AUDIO OVERLOAD - REDUCE VOICES";
+        else if (health.midi_dropped != health_dropped)
+            alarm = "MIDI FULL - NOTES RESET";
+        else if (groove_midi_dropped() != health_output)
+            alarm = "MIDI OUT FULL - NOTES RESET";
+        else if (adapted > health_adapted)
+            alarm = "CPU GUARD - VOICES ADAPTED";
+        /* The midirain page draws no notices: keep the last one for later. */
+        if (alarm && rain_shown()) rain_notice = alarm;
+        else if (alarm) { notice = alarm; notice_until = now + 2500U; }
         health_output = groove_midi_dropped();
         health_adapted = adapted;
         health_dma = dma.overruns;
@@ -2763,6 +2775,10 @@ void groove_screen_control(void)
     read_encoders(&controls, now, boundary);
     if (!apply_controls(&controls, now, &ble))
         return;
+    if (rain_notice && !rain_shown()) {
+        notice = rain_notice; notice_until = now + 2500U;
+        rain_notice = NULL;
+    }
     /* Input changes do not wait for the animation timer. LCD work is bounded
      * separately and continues on later polls, even between animation frames. */
     if (now - frame_ms >= 33U || page != old_page || input_changed || saved_cache.shown_page == ~0U) {

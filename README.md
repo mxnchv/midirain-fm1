@@ -32,6 +32,11 @@ el canal de entrada de la pista elegida (Track) eligen columnas: no suenan, y es
 notas tampoco salen por MIDI Thru. Con Mode en Scale, las teclas en la página
 tocan la pista de la lluvia.
 
+Las teclas del panel eligen columnas aunque la lluvia esté apagada, así que puedes
+preparar un acorde antes de pulsar PLAY; el MIDI externo solo cuenta mientras llueve.
+Un All Notes Off (CC123) o All Sound Off (CC120) por ese canal, o un pánico del FM1,
+borra las notas mantenidas (el CC sigue llegando a la pista).
+
 ## Grabación
 
 - En directo (REC con el transporte en marcha) se graba la lluvia.
@@ -41,7 +46,8 @@ tocan la pista de la lluvia.
 
 ## Guardado
 
-- Los ajustes de midirain se guardan con cada proyecto.
+- Los ajustes de midirain se guardan con cada proyecto. Cambiarlos, o encender y
+  apagar la lluvia, marca el proyecto como modificado (el `*` de la cabecera).
 - Un proyecto guardado con la lluvia encendida vuelve a llover al cargarlo y al
   encender el aparato.
 - Los demos y los proyectos importados arrancan con la lluvia apagada.
@@ -54,6 +60,10 @@ tocan la pista de la lluvia.
 - La marca de lluvia (una raya blanca a la derecha de la cabecera) solo aparece en
   las páginas con la cabecera del FM1.
 - En la página de midirain no se ven los avisos del FM1 (MASTER, AUDIO OVERLOAD...).
+  Si salta AUDIO OVERLOAD, MIDI FULL, MIDI OUT FULL o CPU GUARD mientras estás en
+  ella, el último aviso aparece al salir de la página.
+- En cada instante suenan como mucho 8 notas nuevas de la lluvia: si caen más a la
+  vez (una línea de Sync con mucha lluvia), suenan las 8 más fuertes.
 
 ## Compilar el simulador en Mac
 
@@ -90,7 +100,8 @@ no se ha compilado para el aparato ni se ha probado en él.
 **Todavía no está hecho.**
 
 - [ ] Repetir en el aparato la prueba de la página (abrir con HOME+ARP, las tres páginas, PLAY, Held, HOME+PLAY).
-- [ ] 10 minutos con Density al 100 % y Length en 2000 ms, con el secuenciador en otras pistas: sin AUDIO OVERLOAD, MIDI FULL ni CPU GUARD.
+- [ ] 10 minutos con Density al 100 % y Length en 2000 ms, con el secuenciador en otras pistas: sin AUDIO OVERLOAD, MIDI FULL ni CPU GUARD. Hacerlo dos veces: una en OVERVIEW y otra en la página de midirain; en la segunda, al salir con HOME no debe aparecer ningún aviso guardado.
+- [ ] Lo mismo con Sync en 1/2, Scale Chromatic, Low 0 y High 127 (la línea de Sync suelta muchas notas a la vez).
 - [ ] Medir la tasa de imagen de la página. Si baja de 30 fps, bajar el ritmo de dibujo, nunca el de las notas.
 - [ ] Volver al V14 oficial y comprobar que los proyectos siguen ahí.
 
