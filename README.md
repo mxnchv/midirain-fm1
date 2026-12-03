@@ -34,8 +34,9 @@ esta versión ahorra sitio:
 - **Sin modo Held:** la lluvia toca siempre la escala de la página Notes (K1 de la
   página Play no hace nada). midirain-core se compila con `MR_NO_HELD`.
 - **Letras del FM1** en vez de Jost (`MR_HOST_FONT`).
-- **Gotas simples:** trazos rectos de 1 px, salpicaduras de cuatro puntos y puntos
-  de página cuadrados.
+- **Gotas simples:** trazos rectos de 1 px, salpicaduras de cuatro puntos, puntos
+  de página cuadrados y sin el destello del suelo bajo la columna que suena
+  (`MR_NO_GLOW`).
 - **Sin la copia de fábrica de los 128 sonidos DX7** dentro del firmware (10,5 KB).
   Los sonidos de fábrica tienen que estar guardados como grupos A–D de la librería
   de voces antes de instalar midirain-fm1; un grupo sin guardar suena como
