@@ -69,9 +69,11 @@ jobs:
           "Compilador en $pi32"
           "FM1_PI32_TOOLCHAIN=$pi32" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      - name: Compilar el firmware
+      - name: Compilar el firmware y su Workbench
         shell: pwsh
-        run: ./sdk/Build.ps1 -FirmwareOnly -Toolchain $env:FM1_PI32_TOOLCHAIN
+        # -Package genera el .fwsc y una página Workbench con este firmware dentro.
+        # El código fuente que la página enlaza es este commit exacto.
+        run: ./sdk/Build.ps1 -Package -Toolchain $env:FM1_PI32_TOOLCHAIN -SourceUrl "https://github.com/${{ github.repository }}/tree/${{ github.sha }}"
 
       - name: Tamaños (para ver qué ocupa la flash)
         if: always()
@@ -94,6 +96,8 @@ jobs:
         with:
           name: midirain-fm1-firmware-${{ github.sha }}
           path: |
+            build/official-web/FM1-Official-Open-Source.html
+            build/official-web/SHA256SUMS.txt
             build/dx7/generated/FM1_OFFICIAL_OPEN.fwsc
             build/dx7/firmware-report.json
           if-no-files-found: error
