@@ -1,0 +1,86 @@
+# Compila el firmware del FM1 (.fwsc) en un Windows de GitHub Actions.
+# Usa el compilador oficial de JieLi 2.5.3, el mismo que pide el README de FM1 Open.
+name: firmware
+
+on:
+  push:
+    branches: [midirain-fm1]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      JL_URL: https://jl-update.oss-cn-shenzhen.aliyuncs.com/2.5.3.exe
+      # SHA-256 de pi32/bin/clang.exe que espera sdk/manifest.json
+      CLANG_SHA256: d4bc97cf421c1ccc373dd8924ce88720ff7457b3f1478d15df4aeda6ae923bce
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Cache del instalador de JieLi
+        id: jlcache
+        uses: actions/cache@v4
+        with:
+          path: C:\jl-installer
+          key: jieli-2.5.3-installer
+
+      - name: Descargar el instalador de JieLi
+        if: steps.jlcache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force C:\jl-installer | Out-Null
+          curl.exe -L --fail --retry 5 --retry-delay 10 -o C:\jl-installer\2.5.3.exe $env:JL_URL
+          Get-Item C:\jl-installer\2.5.3.exe | Format-List Name,Length
+
+      - name: Sacar el compilador pi32
+        shell: pwsh
+        run: |
+          $exe = 'C:\jl-installer\2.5.3.exe'
+          "SHA-256 del instalador: $((Get-FileHash $exe -Algorithm SHA256).Hash)"
+          function Find-Pi32 {
+            foreach ($root in @('C:\jl-extract', 'C:\JL', "$env:ProgramFiles", "${env:ProgramFiles(x86)}")) {
+              if (-not (Test-Path $root)) { continue }
+              foreach ($c in Get-ChildItem $root -Recurse -Filter clang.exe -ErrorAction SilentlyContinue) {
+                $h = (Get-FileHash $c.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+                if ($h -eq $env:CLANG_SHA256) { return (Split-Path (Split-Path $c.FullName)) }
+              }
+            }
+            return $null
+          }
+          # 1) Sin ejecutar nada: abrir el instalador como archivo comprimido.
+          & 7z x $exe -oC:\jl-extract -y | Select-Object -Last 5
+          $pi32 = Find-Pi32
+          # 2) Si no se pudo, instalación silenciosa (NSIS y luego Inno Setup).
+          if (-not $pi32) {
+            "7z no lo sacó; probando instalación silenciosa /S"
+            Start-Process $exe -ArgumentList '/S','/D=C:\JL' -Wait -ErrorAction SilentlyContinue
+            $pi32 = Find-Pi32
+          }
+          if (-not $pi32) {
+            "Probando /VERYSILENT"
+            Start-Process $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\JL' -Wait -ErrorAction SilentlyContinue
+            $pi32 = Find-Pi32
+          }
+          if (-not $pi32) {
+            "No encuentro pi32/bin/clang.exe con el hash esperado. Contenido extraído:"
+            Get-ChildItem C:\jl-extract -Recurse -ErrorAction SilentlyContinue | Select-Object -First 80 FullName
+            throw 'Compilador JieLi no encontrado'
+          }
+          "Compilador en $pi32"
+          "FM1_PI32_TOOLCHAIN=$pi32" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Compilar el firmware
+        shell: pwsh
+        run: ./sdk/Build.ps1 -FirmwareOnly -Toolchain $env:FM1_PI32_TOOLCHAIN
+
+      - name: Guardar el .fwsc
+        uses: actions/upload-artifact@v4
+        with:
+          name: midirain-fm1-firmware-${{ github.sha }}
+          path: |
+            build/dx7/generated/FM1_OFFICIAL_OPEN.fwsc
+            build/dx7/firmware-report.json
+          if-no-files-found: error

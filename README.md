@@ -81,18 +81,20 @@ Las pruebas del núcleo: `make -C third_party/midirain-core/tests`.
 ## Submódulo
 
 `third_party/midirain-core` es un submódulo de git. Si clonas el repositorio,
-ejecuta `git submodule update --init`.
+ejecuta `git submodule update --init`. Viene de
+[mxnchv/midirain-core](https://github.com/mxnchv/midirain-core).
 
-> **Aviso:** `.gitmodules` todavía apunta a una ruta local. Hay que cambiarla por
-> la URL de GitHub de midirain-core antes de publicar.
+## Compilar el firmware real
 
-## Compilar el firmware real (Windows)
+**En GitHub, sin Windows propio:** cada push a esta rama compila el firmware en un
+ordenador Windows de GitHub Actions (`.github/workflows/firmware.yml`). El `.fwsc`
+se descarga desde la pestaña Actions, en el apartado Artifacts de cada ejecución.
 
-**Todavía no está hecho.** Hasta ahora solo se ha probado el simulador; el firmware
-no se ha compilado para el aparato ni se ha probado en él.
+**En tu propio Windows:**
 
 1. Haz antes una copia completa con el Workbench (proyectos, voces y samples).
-2. Compila: `./sdk/Build.ps1 -FirmwareOnly -Toolchain 'C:\JL\pi32'`. Genera un `.fwsc`.
+2. Compila: `./sdk/Build.ps1 -FirmwareOnly -Toolchain 'C:\JL\pi32'`. Genera
+   `build/dx7/generated/FM1_OFFICIAL_OPEN.fwsc`.
 3. Instálalo con el Workbench.
 
 ## Probar en el aparato
