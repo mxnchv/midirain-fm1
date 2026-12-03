@@ -125,16 +125,13 @@ void groove_midirain_mark_clean(void)
         memset(clean_state, 0, sizeof clean_state);
 }
 
-unsigned groove_midirain_dirty(void)
+/* 1 when the current state saves to exactly `ref`; 0 if it differs or cannot be saved. */
+static unsigned state_is(const uint8_t ref[MR_STATE_BYTES])
 {
     uint8_t now[MR_STATE_BYTES];
-    return ready && mr_state_save(&rain, now, sizeof now) == MR_STATE_BYTES &&
-           memcmp(now, clean_state, sizeof now) != 0;
+    return mr_state_save(&rain, now, sizeof now) == MR_STATE_BYTES && !memcmp(now, ref, sizeof now);
 }
 
-unsigned groove_midirain_state_default(void)
-{
-    uint8_t now[MR_STATE_BYTES];
-    return !ready || (mr_state_save(&rain, now, sizeof now) == MR_STATE_BYTES &&
-                      !memcmp(now, default_state, sizeof now));
-}
+unsigned groove_midirain_dirty(void) { return ready && !state_is(clean_state); }
+
+unsigned groove_midirain_state_default(void) { return !ready || state_is(default_state); }
