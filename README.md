@@ -21,28 +21,32 @@ El README oficial de FM1 Open V14 sigue más abajo, sin cambios.
 | --- | --- | --- | --- | --- |
 | Rain | Density | Fall | Wind | Distance |
 | Notes | Root | Scale | Low | High |
-| Play | Mode | Length | Sync | Track |
+| Play | — | Length | Sync | Track |
 
-La lluvia sigue sonando al salir de la página.
+La lluvia sigue sonando al salir de la página. Las teclas del FM1 en la página tocan
+la pista de la lluvia.
 
-### Modo Held
+### Lo que cambia respecto a midirain
 
-Con Mode en Held, las teclas del FM1 en la página y el MIDI externo que entra por
-el canal de entrada de la pista elegida (Track) eligen columnas: no suenan, y esas
-notas tampoco salen por MIDI Thru. Con Mode en Scale, las teclas en la página
-tocan la pista de la lluvia.
+La flash del FM1 está casi llena (el V14 oficial deja 345 bytes libres), así que
+esta versión ahorra sitio:
 
-Las teclas del panel eligen columnas aunque la lluvia esté apagada, así que puedes
-preparar un acorde antes de pulsar PLAY; el MIDI externo solo cuenta mientras llueve.
-Un All Notes Off (CC123) o All Sound Off (CC120) por ese canal, o un pánico del FM1,
-borra las notas mantenidas (el CC sigue llegando a la pista).
+- **Sin modo Held:** la lluvia toca siempre la escala de la página Notes (K1 de la
+  página Play no hace nada). midirain-core se compila con `MR_NO_HELD`.
+- **Letras del FM1** en vez de Jost (`MR_HOST_FONT`).
+- **Gotas simples:** trazos rectos de 1 px, salpicaduras de cuatro puntos y puntos
+  de página cuadrados.
+- **Sin la copia de fábrica de los 128 sonidos DX7** dentro del firmware (10,5 KB).
+  Los sonidos de fábrica tienen que estar guardados como grupos A–D de la librería
+  de voces antes de instalar midirain-fm1; un grupo sin guardar suena como
+  INIT VOICE. Ver «Instalar» más abajo.
 
 ## Grabación
 
 - En directo (REC con el transporte en marcha) se graba la lluvia.
 - Por pasos (REC con el transporte parado) la lluvia se calla.
-- Las teclas en modo Scale en la página tocan la pista de la lluvia y se graban si
-  esa pista se está grabando.
+- Las teclas en la página tocan la pista de la lluvia y se graban si esa pista se
+  está grabando.
 
 ## Guardado
 
@@ -101,7 +105,7 @@ se descarga desde la pestaña Actions, en el apartado Artifacts de cada ejecuci�
 
 **Todavía no está hecho.**
 
-- [ ] Repetir en el aparato la prueba de la página (abrir con HOME+ARP, las tres páginas, PLAY, Held, HOME+PLAY).
+- [ ] Repetir en el aparato la prueba de la página (abrir con HOME+ARP, las tres páginas, PLAY, HOME+PLAY).
 - [ ] 10 minutos con Density al 100 % y Length en 2000 ms, con el secuenciador en otras pistas: sin AUDIO OVERLOAD, MIDI FULL ni CPU GUARD. Hacerlo dos veces: una en OVERVIEW y otra en la página de midirain; en la segunda, al salir con HOME no debe aparecer ningún aviso guardado.
 - [ ] Lo mismo con Sync en 1/2, Scale Chromatic, Low 0 y High 127 (la línea de Sync suelta muchas notas a la vez).
 - [ ] Medir la tasa de imagen de la página. Si baja de 30 fps, bajar el ritmo de dibujo, nunca el de las notas.

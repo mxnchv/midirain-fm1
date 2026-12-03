@@ -77,7 +77,7 @@ function Build-Simulator {
     foreach ($file in @($wasm,$metadata)) { if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) } }
     $options = @(('--sysroot=' + (Join-Path $WasiSdk 'share/wasi-sysroot')),
         '-std=c11','-O2','-fwrapv','-fno-fast-math','-ffp-contract=off',
-        '-DFM1_HOST_TEST','-DFM1_OPEN_WEB','-DMR_HOST_FONT','-Wall','-Wextra','-Werror',
+        '-DFM1_HOST_TEST','-DFM1_OPEN_WEB','-DMR_HOST_FONT','-DMR_NO_HELD','-Wall','-Wextra','-Werror',
         '-Wno-unused-function','-Wno-array-parameter','-mexec-model=reactor')
     foreach ($name in @('web/engine','web/synth','third_party/synth','sdk/include','app/synth','app','third_party/midirain-core/include','third_party/midirain-core/src')) { $options += '-I' + (Join-Path $root $name) }
     foreach ($name in $names) { if ($name.EndsWith('.c') -and !$name.StartsWith('sdk/')) { $options += Join-Path $root $name } }

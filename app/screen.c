@@ -185,9 +185,6 @@ static uint8_t operator_page[GROOVE_TRACKS][8], operator_selected[GROOVE_TRACKS]
 static uint8_t tone_pages[GROOVE_TRACKS][GROOVE_PADS + 1], drum_parts[GROOVE_TRACKS];
 static uint32_t operator_time[6], operator_held, operator_long;
 static uint8_t key_note[27], key_track[27], retry_reset;
-/* Panel keys fed to midirain as Held input on its page (no sound). */
-static uint8_t rain_key[27];
-static uint32_t rain_keys;
 static uint32_t previous_buttons, previous_keys, blocked_keys, frame_ms, glo_ms;
 static uint32_t project_keys; /* Held Play pitches across a project remapping. */
 static uint32_t encoder_time[7];
@@ -1223,7 +1220,6 @@ static void leds(const struct groove_view *v, unsigned visible)
         for (unsigned key = 0; key < 27; ++key)
             if (key_note[key] != 0xff)
                 bits |= 1U << key;
-    if (visible == MIDIRAIN) bits |= rain_keys;
     if (visible == FM_EDIT) {
         for (unsigned i = 0; i < 10; ++i) bits &= ~(1U << edit_keys[i]);
         for (unsigned i = 0; i < 6; ++i)
@@ -1841,7 +1837,6 @@ void groove_screen_init(void)
     cache->shown_page = ~0U;
     led_cache = button_led_cache = 0;
     memset(key_note, 0xff, sizeof key_note); project_keys = 0;
-    memset(rain_key, 0xff, sizeof rain_key); rain_keys = 0;
     memset(operator_page, 0, sizeof operator_page);
     memset(operator_selected, 0, sizeof operator_selected);
     memset(lfo_page, 0, sizeof lfo_page);
@@ -2612,32 +2607,13 @@ controls_done:
             keys &= ~(1U << edit_keys[i]);
     if (page == TONE_EDIT && groove_source_type(track) == GROOVE_303)
         keys &= ~((1U << edit_keys[8]) | (1U << edit_keys[9]));
-    /* On the midirain page the keys belong to the rain Track: in Held they are
-     * its columns (no sound), otherwise they play that Track like any key. */
-    unsigned play = track, held = 0;
+    /* On the midirain page the keys play the rain Track like any key. */
+    unsigned play = track;
     if (page == MIDIRAIN) {
         struct mr_params rain;
         mr_get_params(groove_midirain(), &rain);
         play = rain.track < GROOVE_TRACKS ? rain.track : 0;
-        held = rain.mode == 1 && !mode;
     }
-    if (held || rain_keys) {
-        for (unsigned key = 0; key < 27; ++key) {
-            unsigned note = groove_key_note(play, key, octave), bit = 1U << key;
-            if ((rain_keys & bit) && (!held || !(keys & bit) || rain_key[key] != note)) {
-                groove_midirain_key(rain_key[key], 0);
-                rain_keys &= ~bit;
-                /* Leaving Held with the key down: no note until it is pressed again. */
-                if (!held && (keys & bit)) { blocked_keys |= bit; keys &= ~bit; }
-            }
-            if (held && note < 128 && (keys & bit) && !(rain_keys & bit)) {
-                groove_midirain_key(note, 100);
-                rain_key[key] = (uint8_t)note;
-                rain_keys |= bit;
-            }
-        }
-    }
-    if (held) keys = 0;
     if (page == STEPS && !writing && !glo_down) {
         struct groove_view view = {0};
         groove_get_view(track, cursor, &view);

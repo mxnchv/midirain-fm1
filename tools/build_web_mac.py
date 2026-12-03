@@ -29,7 +29,7 @@ out = root / "build/web"; out.mkdir(parents=True, exist_ok=True)
 wasm = out / "simulator.wasm"
 cmd = [str(wasi / "bin/clang"), f"--sysroot={wasi / 'share/wasi-sysroot'}",
        "-std=c11", "-O2", "-fwrapv", "-fno-fast-math", "-ffp-contract=off",
-       "-DFM1_HOST_TEST", "-DFM1_OPEN_WEB", "-DMR_HOST_FONT", "-Wall", "-Wextra", "-Werror",
+       "-DFM1_HOST_TEST", "-DFM1_OPEN_WEB", "-DMR_HOST_FONT", "-DMR_NO_HELD", "-Wall", "-Wextra", "-Werror",
        "-Wno-unused-function", "-Wno-array-parameter", "-mexec-model=reactor"]
 cmd += ["-I" + str(root / d) for d in ("web/engine", "web/synth", "third_party/synth", "sdk/include", "app/synth", "app",
                                       "third_party/midirain-core/include", "third_party/midirain-core/src")]
