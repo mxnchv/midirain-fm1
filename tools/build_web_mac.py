@@ -29,7 +29,7 @@ out = root / "build/web"; out.mkdir(parents=True, exist_ok=True)
 wasm = out / "simulator.wasm"
 cmd = [str(wasi / "bin/clang"), f"--sysroot={wasi / 'share/wasi-sysroot'}",
        "-std=c11", "-O2", "-fwrapv", "-fno-fast-math", "-ffp-contract=off",
-       "-DFM1_HOST_TEST", "-DFM1_OPEN_WEB", "-Wall", "-Wextra", "-Werror",
+       "-DFM1_HOST_TEST", "-DFM1_OPEN_WEB", "-DMR_HOST_FONT", "-Wall", "-Wextra", "-Werror",
        "-Wno-unused-function", "-Wno-array-parameter", "-mexec-model=reactor"]
 cmd += ["-I" + str(root / d) for d in ("web/engine", "web/synth", "third_party/synth", "sdk/include", "app/synth", "app",
                                       "third_party/midirain-core/include", "third_party/midirain-core/src")]
@@ -52,7 +52,7 @@ notices = ["APP: GPLv3 with the FM1 SDK linking exception; no warranty. SDK and 
            "separate redistribution terms in THIRD_PARTY.md. Source: "]
 mv = re.search(r'(?m)^#define MIDIRAIN_FM1_VERSION "([^"]+)"', (root / "app/version.h").read_text(encoding="utf-8"))
 if not mv: sys.exit("Falta MIDIRAIN_FM1_VERSION en app/version.h")
-notices.append(f"midirain-fm1 {mv.group(1)} (midirain-core MIT; Jost SIL OFL)")
+notices.append(f"midirain-fm1 {mv.group(1)} (midirain-core MIT)")
 for f in ("THIRD_PARTY.md", "LICENSE.md"):
     notices.append(f"\n===== {f} =====\n" + (root / f).read_text(encoding="utf-8"))
 rep = {

@@ -77,7 +77,7 @@ function Build-Simulator {
     foreach ($file in @($wasm,$metadata)) { if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) } }
     $options = @(('--sysroot=' + (Join-Path $WasiSdk 'share/wasi-sysroot')),
         '-std=c11','-O2','-fwrapv','-fno-fast-math','-ffp-contract=off',
-        '-DFM1_HOST_TEST','-DFM1_OPEN_WEB','-Wall','-Wextra','-Werror',
+        '-DFM1_HOST_TEST','-DFM1_OPEN_WEB','-DMR_HOST_FONT','-Wall','-Wextra','-Werror',
         '-Wno-unused-function','-Wno-array-parameter','-mexec-model=reactor')
     foreach ($name in @('web/engine','web/synth','third_party/synth','sdk/include','app/synth','app','third_party/midirain-core/include','third_party/midirain-core/src')) { $options += '-I' + (Join-Path $root $name) }
     foreach ($name in $names) { if ($name.EndsWith('.c') -and !$name.StartsWith('sdk/')) { $options += Join-Path $root $name } }
@@ -113,7 +113,7 @@ $releaseVersion = $versionMatch.Groups[1].Value
 $notices = @("APP: GPLv3 with the FM1 SDK linking exception; no warranty. SDK and firmware resources have separate redistribution terms in THIRD_PARTY.md. Source: $SourceUrl")
 $rainMatch = [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'app/version.h')), '(?m)^#define MIDIRAIN_FM1_VERSION "([^"]+)"')
 if (!$rainMatch.Success) { throw 'Set MIDIRAIN_FM1_VERSION in app/version.h.' }
-$notices += "midirain-fm1 $($rainMatch.Groups[1].Value) (midirain-core MIT; Jost SIL OFL)"
+$notices += "midirain-fm1 $($rainMatch.Groups[1].Value) (midirain-core MIT)"
 if ($PackageJson) {
     $package = $PackageJson | ConvertFrom-Json
     if ($package.schema -ne 1 -or $package.release_version -cne $releaseVersion) { throw 'Firmware and web release versions differ.' }

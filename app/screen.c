@@ -78,6 +78,18 @@ static const uint8_t punctuation[][6] = {
     {95,0x40,0x40,0x40,0x40,0x40}, {96,0,1,2,4,0}, {123,0,8,0x36,0x41,0},
     {124,0,0,0x7f,0,0}, {125,0,0x41,0x36,8,0}, {126,8,4,8,0x10,8}
 };
+/* The five columns of c (lowercase as uppercase), or NULL for a blank. midirain-core draws
+ * its page with these letters too (MR_HOST_FONT): the Flash has no room for its own font. */
+const uint8_t *mr_host_glyph(unsigned char c)
+{
+    if (c >= '0' && c <= '9') return font[c - '0'];
+    if (c >= 'a' && c <= 'z') c = (unsigned char)(c - 'a' + 'A');
+    if (c >= 'A' && c <= 'Z') return font[10 + c - 'A'];
+    if (c != ' ')
+        for (unsigned i = 0; i < sizeof punctuation / sizeof punctuation[0]; ++i)
+            if (c == punctuation[i][0]) return punctuation[i] + 1;
+    return NULL;
+}
 static void text(unsigned x, unsigned y, const char *s, unsigned scale, uint16_t color,
                  uint16_t background)
 {
@@ -94,19 +106,9 @@ static void text(unsigned x, unsigned y, const char *s, unsigned scale, uint16_t
     for (; *s && x + w <= FM1_SCREEN_WIDTH; ++s, x += w) {
         if (x >= paint_end) break;
         if (x + w <= paint_x) continue;
-        char letter = *s >= 'a' && *s <= 'z' ? (char)(*s - 'a' + 'A') : *s;
         static const uint8_t blank[5] = {0};
-        const uint8_t *shape = blank;
-        if (*s >= '0' && *s <= '9')
-            shape = font[*s - '0'];
-        else if (letter >= 'A' && letter <= 'Z')
-            shape = font[10 + letter - 'A'];
-        else if (*s != ' ')
-            for (unsigned i = 0; i < sizeof punctuation / sizeof punctuation[0]; ++i)
-                if ((uint8_t)*s == punctuation[i][0]) {
-                    shape = punctuation[i] + 1;
-                    break;
-                }
+        const uint8_t *shape = mr_host_glyph((unsigned char)*s);
+        if (!shape) shape = blank;
         unsigned first_row = y < paint_top ? paint_top : y;
         unsigned end_row = y + h < paint_top + PAINT_ROWS ? y + h : paint_top + PAINT_ROWS;
         unsigned first_col = x < paint_x ? paint_x : x;

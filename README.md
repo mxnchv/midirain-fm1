@@ -110,8 +110,8 @@ se descarga desde la pestaña Actions, en el apartado Artifacts de cada ejecuci�
 ## Licencias
 
 - Este firmware: GPLv3 (con la excepción de enlazado del SDK de FM1; ver `LICENSE.md`).
-- midirain-core: MIT.
-- Jost (tipografía de la página): SIL OFL.
+- midirain-core: MIT. La página usa las letras del propio FM1: la flash no tiene sitio para
+  Jost (se compila con `MR_HOST_FONT`).
 
 Más detalles en `THIRD_PARTY.md`.
 
