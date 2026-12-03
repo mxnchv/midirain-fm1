@@ -73,6 +73,22 @@ jobs:
         shell: pwsh
         run: ./sdk/Build.ps1 -FirmwareOnly -Toolchain $env:FM1_PI32_TOOLCHAIN
 
+      - name: Tamaños (para ver qué ocupa la flash)
+        if: always()
+        shell: pwsh
+        run: |
+          $elf = 'build/dx7/sdk.elf'
+          if (-not (Test-Path $elf)) { 'sin sdk.elf'; exit 0 }
+          $nm = Join-Path $env:FM1_PI32_TOOLCHAIN 'bin/llvm-nm.exe'
+          $rows = & $nm --print-size --size-sort --radix=d $elf | ForEach-Object {
+            $p = $_ -split '\s+'; if ($p.Count -ge 4) { [pscustomobject]@{size=[int64]$p[1]; kind=$p[2]; name=$p[3]} } }
+          $mr = $rows | Where-Object { $_.name -match '^(mr_|midirain|groove_midirain)' -or $_.name -match 'midirain' }
+          "midirain: $(($mr | Measure-Object size -Sum).Sum) bytes en $($mr.Count) símbolos"
+          $mr | Sort-Object size -Descending | Select-Object -First 40 | ForEach-Object { "  $($_.size)`t$($_.kind)`t$($_.name)" }
+          'Los 40 símbolos más grandes del firmware:'
+          $rows | Sort-Object size -Descending | Select-Object -First 40 | ForEach-Object { "  $($_.size)`t$($_.kind)`t$($_.name)" }
+          & (Join-Path $env:FM1_PI32_TOOLCHAIN 'bin/llvm-size.exe') -A $elf 2>$null
+
       - name: Guardar el .fwsc
         uses: actions/upload-artifact@v4
         with:
