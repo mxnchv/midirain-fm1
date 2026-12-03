@@ -1941,6 +1941,8 @@ static int apply_controls(const struct fm1_controls *controls, uint32_t now,
     if ((controls->buttons & (BUTTON(HOME) | BUTTON(PLAY))) ==
             (BUTTON(HOME) | BUTTON(PLAY)) && (pressed & (BUTTON(HOME) | BUTTON(PLAY)))) {
         blocked_keys |= controls->keys;
+        struct mr_instance *rain = groove_midirain();
+        if (mr_raining(rain)) mr_toggle(rain); /* the stop silences the rain too */
         if (!post(0xff, 0, 0, 1)) return 0;
         memset(key_note, 0xff, sizeof key_note); project_keys = 0;
         page = music_page = OVERVIEW;
@@ -1955,6 +1957,9 @@ static int apply_controls(const struct fm1_controls *controls, uint32_t now,
         (pressed & (BUTTON(HOME) | BUTTON(ARP)))) {
         arp_down = arp_long = glo_down = glo_used = 0;
         page = MIDIRAIN;
+        /* The page always opens on its first knob page (Rain). */
+        struct mr_instance *m = groove_midirain();
+        for (unsigned i = 0; i < 3 && mr_page(m); ++i) mr_next_page(m);
         goto controls_done;
     }
     /* On the midirain page: HOME leaves, SEL turns its knob page, PLAY starts
@@ -2610,6 +2615,8 @@ controls_done:
             if ((rain_keys & bit) && (!held || !(keys & bit) || rain_key[key] != note)) {
                 groove_midirain_key(rain_key[key], 0);
                 rain_keys &= ~bit;
+                /* Leaving Held with the key down: no note until it is pressed again. */
+                if (!held && (keys & bit)) { blocked_keys |= bit; keys &= ~bit; }
             }
             if (held && note < 128 && (keys & bit) && !(rain_keys & bit)) {
                 groove_midirain_key(note, 100);
