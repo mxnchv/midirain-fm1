@@ -383,7 +383,7 @@ try {
         if ($source -in @('app/project.c','app/transfer.c','app/samples.c','app/screen.c','app/presets.c','app/midi_router.c','app/fm_factory.c','app/fm_library.c')) { $options += '-Oz' }
         if ($source -eq 'app/screen.c') { $options += '-fno-inline-functions' }
         # midirain runs from control, like the screen: optimise it for size.
-        if ($source -eq 'app/midirain_adapter.c' -or $source.StartsWith('third_party/midirain-core/')) { $options += @('-Oz','-fno-lto') }
+        if ($source -eq 'app/midirain_adapter.c' -or $source.StartsWith('third_party/midirain-core/')) { $options += '-Oz' }
         $arguments = @($options) + @('-MMD','-MF',($output + '.d'),'-c',$inputFile,'-o',$output)
         Write-Host "Compile $source"
         Run (Join-Path $bin 'clang.exe') $arguments
